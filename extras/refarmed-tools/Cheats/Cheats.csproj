@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>RefarmedCheats</AssemblyName>
+    <!-- A versão dos dois aplicativos vem de Directory.Build.props. -->
+    <ApplicationManifest>../Desktop/dpi.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="Fonts/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <ProjectReference Include="../Desktop/Desktop.csproj" />
+    <!-- Perfis validados acompanham a aplicação mesmo sem acesso à rede. -->
+    <EmbeddedResource Include="../compatibility/*.json" LogicalName="RefarmedTools.Compatibility.%(Filename).json" />
+  </ItemGroup>
+</Project>

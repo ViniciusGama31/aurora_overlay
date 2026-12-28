@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.cs text diff=csharp
+*.csproj text
+*.ps1 text
+*.png binary
+*.jpg binary
+*.ttf binary
+*.pdf binary
+*.json text

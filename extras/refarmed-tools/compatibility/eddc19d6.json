@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "buildId": "eddc19d6",
+  "sha256": "094B255879B771B8B733A31DA0419DE4DE6C2BF21757EAACBD182B57877FEE1F",
+  "ramLayout": "slus-01115-refarmed-v1",
+  "inputScriptOffset": 3344,
+  "localCoopValidated": false,
+  "farmOverlayLayout": "outdoor-v1"
+}

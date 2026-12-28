@@ -1,0 +1,43 @@
+name: Relatar falha
+description: Algo no Aurora não funcionou como esperado.
+title: "[Falha] "
+body:
+  - type: markdown
+    attributes:
+      value: "Use dados fictícios e remova informações pessoais. Para vulnerabilidades, siga SECURITY.md."
+  - type: input
+    id: version
+    attributes:
+      label: Versão do Aurora e identificação do ReFarmed
+      placeholder: "2.2.0, ac93bee1 PT-BR ou modo offline"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Onde ocorreu?
+      options:
+        - Integrado
+        - Dois monitores
+        - Painel clássico
+        - Launcher ou guia offline
+        - Editor de saves
+        - Compilação
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passos para reproduzir
+      description: Inclua o modo de inicialização e a área da partida, se aplicável.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: O que esperava e o que aconteceu?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Ambiente e diagnóstico sem dados pessoais
+      description: Windows, renderizador, GPU, escala e posição das telas, mensagem exata.

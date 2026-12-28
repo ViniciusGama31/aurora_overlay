@@ -1,0 +1,13 @@
+<!-- Aplicativo independente para cartões locais. Não carrega a camada Vulkan. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>RefarmedSaveEditor</AssemblyName>
+    <ApplicationManifest>../Desktop/dpi.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Desktop/Desktop.csproj" />
+  </ItemGroup>
+</Project>

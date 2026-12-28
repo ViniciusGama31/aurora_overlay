@@ -1,0 +1,2 @@
+<!-- As regras do jogo e os formatos de dados podem ser testados sem carregar o WPF. -->
+<Project Sdk="Microsoft.NET.Sdk" />

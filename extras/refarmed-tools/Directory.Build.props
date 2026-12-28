@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <!-- Mantém versão, autoria e requisitos de compilação consistentes entre os projetos. -->
+    <Version>2.2.0</Version>
+    <Product>Aurora</Product>
+    <Authors>Vinícius Gama Brasilio</Authors>
+    <RepositoryUrl>https://github.com/ViniciusGama31/aurora_overlay</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

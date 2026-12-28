@@ -1,0 +1,3 @@
+; O carregador Vulkan negocia a interface por esta única exportação.
+EXPORTS
+    vkNegotiateLoaderLayerInterfaceVersion

@@ -1,0 +1,279 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+
+namespace Refarmed.Tools.Cheats;
+
+// Disposição para uma segunda tela. Os controles continuam ligados às mesmas ações do modo integrado.
+internal sealed partial class IntegratedWindow
+{
+    internal bool IsDashboard { get; private set; }
+    internal Action? SwitchDisplay { get; set; }
+
+    private readonly StackPanel dashboardHeader = new();
+    private readonly Border dashboardFooter = Surface("panels/side_panel.png", new Thickness(20, 14, 20, 16));
+    private readonly TextBlock dashboardStats = Label("Aguardando a partida", 16);
+    private readonly TextBlock journeyTask = DashboardLine("Escolha uma Jornada", 17);
+    private readonly TextBlock journeyProgress = DashboardLine("", 14);
+    private readonly TextBlock villagersEmpty = DashboardLine("", 14);
+    private readonly TextBlock favoritesEmpty = DashboardLine("Fixe um cheat na aba Cheats para usá-lo aqui.", 14);
+    private readonly UniformGrid favorites = new();
+    private readonly ScrollViewer favoritesScroll = new()
+    {
+        Focusable = false,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+    };
+    private readonly TextBlock favoritesHeading = Label("Favoritos", 20);
+    private readonly Button completeTask = CreateButton("Concluir");
+    private readonly Button suggestion = CreateButton("");
+    private Action? completeAction;
+    private Action? suggestionAction;
+
+    // Keep the original control tree mounted. The selected tab, in-progress editor,
+    // scroll position and tracked villagers belong to the session, not the display.
+    /// <summary>Alterna a composição visual respeitando a hierarquia única de cada elemento WPF.</summary>
+    internal void SetDashboard(bool enabled)
+    {
+        if (IsDashboard == enabled)
+            return;
+        IsDashboard = enabled;
+        if (dashboardHeader.Children.Count == 0)
+            BuildDashboard();
+
+        dashboardHeader.Visibility = dashboardFooter.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        frame.Visibility = titlePlaque.Visibility = top.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+        root.RowDefinitions[0].Height = enabled ? GridLength.Auto : new GridLength(70);
+        root.RowDefinitions[1].Height = enabled ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+        root.RowDefinitions[2].Height = enabled ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        left.RowDefinitions[0].Height = enabled ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        Grid.SetColumnSpan(left, enabled ? 2 : 1);
+        Grid.SetColumn(side, enabled ? 0 : 1);
+        Grid.SetColumnSpan(side, enabled ? 2 : 1);
+        Grid.SetRow(side, enabled ? 2 : 1);
+        left.Margin = enabled ? new Thickness(0, 6, 0, 0) : new Thickness(0, 10, 10, 0);
+        manageVillagers.Content = enabled ? "Aldeões" : "Acompanhar aldeões";
+        manageVillagers.ToolTip = "Acompanhar aldeões";
+        UpdateVillagerPlaceholder();
+        suggestion.Visibility = enabled && suggestionAction != null ? Visibility.Visible : Visibility.Collapsed;
+        message.MaxHeight = enabled ? 58 : double.PositiveInfinity;
+        message.TextTrimming = enabled ? TextTrimming.CharacterEllipsis : TextTrimming.None;
+        message.ToolTip = enabled && message.Text.Length != 0 ? message.Text : null;
+        FitDashboard();
+    }
+
+    private static TextBlock DashboardLine(string value, double size)
+    {
+        var text = Label(value, size);
+        text.TextWrapping = TextWrapping.NoWrap;
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        text.Margin = new Thickness(4, 1, 4, 1);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        return text;
+    }
+
+    private static FrameworkElement Badge(string icon, string title, double size)
+    {
+        var badge = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        badge.Children.Add(Artwork("icons/" + icon + "_64.png", size + 7));
+        var heading = Label(title, size);
+        heading.VerticalAlignment = VerticalAlignment.Center;
+        heading.Margin = new Thickness(6, 0, 10, 0);
+        badge.Children.Add(heading);
+        return badge;
+    }
+
+    /// <summary>
+    /// Monta as faixas permanentes de status, Jornada, moradores e favoritos ao redor da ferramenta atual.
+    /// </summary>
+    private void BuildDashboard()
+    {
+        root.RowDefinitions.Add(new RowDefinition());
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetColumnSpan(dashboardHeader, 2);
+        Grid.SetColumnSpan(dashboardFooter, 2);
+        Grid.SetRow(dashboardFooter, 3);
+        root.Children.Add(dashboardHeader);
+        root.Children.Add(dashboardFooter);
+
+        var header = Surface("panels/side_panel.png", new Thickness(20, 15, 20, 15));
+        var status = new DockPanel();
+        AutomationProperties.SetName(status, "Status");
+        status.Children.Add(Badge("gameplay/turnip", "Aurora", 25));
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        controls.Children.Add(Button("Integrado", () => SwitchDisplay?.Invoke()));
+        controls.Children.Add(Button("Fechar", close));
+        DockPanel.SetDock(controls, Dock.Right);
+        status.Children.Add(controls);
+        dashboardStats.VerticalAlignment = VerticalAlignment.Center;
+        dashboardStats.TextTrimming = TextTrimming.CharacterEllipsis;
+        dashboardStats.Margin = new Thickness(7, 2, 7, 2);
+        status.Children.Add(dashboardStats);
+        header.Child = status;
+        dashboardHeader.Children.Add(header);
+
+        var agenda = new DockPanel { Margin = new Thickness(14, 8, 14, 4) };
+        AutomationProperties.SetName(agenda, "Jornada");
+        agenda.Children.Add(Badge("navigation/strategies", "Jornada", 19));
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        actions.Children.Add(Button("Detalhes", () => navigate("Recomendação")));
+        completeTask.Click += (_, _) => completeAction?.Invoke();
+        completeTask.Tag = true;
+        completeTask.IsEnabled = completeAction != null;
+        actions.Children.Add(completeTask);
+        DockPanel.SetDock(actions, Dock.Right);
+        agenda.Children.Add(actions);
+        var task = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        journeyTask.FontWeight = FontWeights.SemiBold;
+        journeyProgress.Foreground = Brushes.Wheat;
+        task.Children.Add(journeyTask);
+        task.Children.Add(journeyProgress);
+        agenda.Children.Add(task);
+        dashboardHeader.Children.Add(agenda);
+
+        villagersEmpty.Background = Dark;
+        villagersEmpty.Padding = new Thickness(8, 4, 8, 4);
+        AutomationProperties.SetName(footerContent, "Aldeões acompanhados");
+        footerContent.Children.Add(villagersEmpty);
+        suggestion.Click += (_, _) => suggestionAction?.Invoke();
+        suggestion.HorizontalAlignment = HorizontalAlignment.Right;
+        suggestion.VerticalAlignment = VerticalAlignment.Center;
+        suggestion.MaxWidth = 240;
+        var toolHeader = new DockPanel();
+        DockPanel.SetDock(toolHeader, Dock.Top);
+        DockPanel.SetDock(suggestion, Dock.Right);
+        sideGrid.Children.Remove(heading);
+        toolHeader.Children.Add(suggestion);
+        toolHeader.Children.Add(heading);
+        sideGrid.Children.Insert(1, toolHeader);
+
+        dashboardFooter.Margin = new Thickness(0, 6, 0, 0);
+        var shortcuts = new DockPanel();
+        AutomationProperties.SetName(shortcuts, "Cheats favoritos");
+        var shortcutsHeader = new DockPanel();
+        shortcutsHeader.Children.Add(Artwork("icons/navigation/cheats_64.png", 23));
+        shortcutsHeader.Children.Add(favoritesHeading);
+        DockPanel.SetDock(shortcutsHeader, Dock.Top);
+        shortcuts.Children.Add(shortcutsHeader);
+        favoritesScroll.Content = favorites;
+        var list = new Grid();
+        list.Children.Add(favoritesScroll);
+        list.Children.Add(favoritesEmpty);
+        shortcuts.Children.Add(list);
+        dashboardFooter.Child = shortcuts;
+    }
+
+    /// <summary>Ajusta a distribuição do espaço ao tamanho útil do monitor escolhido.</summary>
+    private void FitDashboard()
+    {
+        FitMap();
+        bool compact = IsDashboard && (ActualHeight < 960 || ActualWidth < 810);
+        bool wide = IsDashboard && ActualWidth >= 860;
+        root.Margin = new Thickness(compact ? 6 : 13);
+        nav.Columns = wide ? 9 : 3;
+        foreach (var button in tabs.Values)
+            if (button.Content is StackPanel tab)
+                tab.Orientation = wide ? Orientation.Vertical : Orientation.Horizontal;
+        heading.FontSize = compact ? 20 : 26;
+        footerContent.Height = IsDashboard && !compact ? 50 : 40;
+        dashboardStats.FontSize = compact ? 14 : 16;
+        dashboardStats.MaxHeight = compact ? 42 : 50;
+        journeyTask.FontSize = compact ? 15 : 17;
+        journeyProgress.FontSize = compact ? 13 : 14;
+        favorites.Columns = Math.Clamp((int)(ActualWidth / 212), 2, 6);
+        favoritesScroll.MaxHeight = compact ? 86 : 120;
+    }
+
+    /// <summary>Usa a área vazia dos moradores para explicar como iniciar um acompanhamento.</summary>
+    private void UpdateVillagerPlaceholder()
+    {
+        villagersEmpty.Visibility = IsDashboard && villagerHud.Visibility != Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
+        villagersEmpty.Text = villagerLabels.Count == 0
+            ? "Selecione os aldeões que deseja acompanhar."
+            : "Acompanhamento oculto. Abra Aldeões para mostrar o HUD.";
+    }
+
+    /// <summary>Atualiza os dados resumidos da partida no cabeçalho do segundo monitor.</summary>
+    internal void DashboardStatus(string text)
+    {
+        if (dashboardStats.Text != text)
+        {
+            dashboardStats.Text = text;
+            dashboardStats.ToolTip = text;
+        }
+    }
+
+    /// <summary>Liga as ações de detalhe e conclusão à tarefa atualmente em destaque.</summary>
+    internal void DashboardJourney(string title, string detail, Action? toggle)
+    {
+        if (journeyTask.Text != title)
+        {
+            if (completeTask.IsMouseCaptured)
+                completeTask.ReleaseMouseCapture();
+            journeyTask.Text = title;
+            journeyTask.ToolTip = title;
+        }
+        if (journeyProgress.Text != detail)
+        {
+            journeyProgress.Text = detail;
+            journeyProgress.ToolTip = detail;
+        }
+        completeAction = toggle;
+        completeTask.IsEnabled = toggle != null;
+    }
+
+    /// <summary>Permite aceitar uma recomendação de navegação sem interromper uma ferramenta em uso.</summary>
+    internal void DashboardSuggestion(string text, Action? accept)
+    {
+        if (!Equals(suggestion.Content, text))
+        {
+            if (suggestion.IsMouseCaptured)
+                suggestion.ReleaseMouseCapture();
+            suggestion.Content = text;
+        }
+        suggestionAction = string.IsNullOrWhiteSpace(text) ? null : accept;
+        suggestion.Visibility = IsDashboard && suggestionAction != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Atualiza os botões de ação rápida sem trocar a aba principal.</summary>
+    internal void DashboardFavorites(IReadOnlyList<(string Text, bool Active, bool Enabled, Action Click)> items)
+    {
+        // Keep each button stable across polling ticks, including while the mouse is down.
+        if (favorites.Children.Count != items.Count)
+        {
+            foreach (Button previous in favorites.Children)
+            {
+                previous.CommandParameter = null;
+                if (previous.IsMouseCaptured)
+                    previous.ReleaseMouseCapture();
+            }
+            favorites.Children.Clear();
+            for (int i = 0; i < items.Count; i++)
+            {
+                var button = CreateButton("");
+                button.Click += (_, _) => (button.CommandParameter as Action)?.Invoke();
+                favorites.Children.Add(button);
+            }
+            favoritesHeading.Text = items.Count == 0 ? "Favoritos" : $"Favoritos · {items.Count}";
+            favoritesEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            var button = (Button)favorites.Children[i];
+            if (!Equals(button.ToolTip, item.Text) || !Equals(button.Tag, item.Active))
+            {
+                if (button.IsMouseCaptured)
+                    button.ReleaseMouseCapture();
+                button.Content = item.Active ? "✓ " + item.Text : item.Text;
+                button.ToolTip = item.Text;
+                button.Tag = item.Active;
+            }
+            button.IsEnabled = item.Enabled;
+            button.CommandParameter = item.Enabled ? item.Click : null;
+        }
+    }
+}

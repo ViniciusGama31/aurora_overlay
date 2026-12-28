@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj" />
+    <!-- Exercita a implementação compartilhada sem abrir janelas WPF ou depender do jogo. -->
+    <Compile Include="../Cheats/PortProfile.cs" Link="Compatibility/PortProfile.cs" />
+    <Compile Include="../Cheats/ProfileStore.cs" Link="Compatibility/ProfileStore.cs" />
+    <Compile Include="../Cheats/GameSession.cs" Link="Compatibility/GameSession.cs" />
+    <Compile Include="../Cheats/GameSessionSurvey.cs" Link="Compatibility/GameSessionSurvey.cs" />
+    <Compile Include="../Cheats/GameSessionJourney.cs" Link="Compatibility/GameSessionJourney.cs" />
+    <Compile Include="../Cheats/JourneyBook*.cs" LinkBase="Interface" />
+    <Compile Include="../Cheats/JourneyReschedule.cs" LinkBase="Interface" />
+    <Compile Include="../Cheats/JourneyRoutine.cs" LinkBase="Interface" />
+    <Compile Include="../Cheats/JourneyPlanner.cs" Link="Interface/JourneyPlanner.cs" />
+    <Compile Include="../Cheats/LiveBatch.cs" Link="Compatibility/LiveBatch.cs" />
+    <Compile Include="../Cheats/AuroraDisplays.cs" Link="Interface/AuroraDisplays.cs" />
+    <Compile Include="../Cheats/DashboardContext.cs" Link="Interface/DashboardContext.cs" />
+    <Compile Include="../Cheats/Native.cs" Link="Compatibility/Native.cs" />
+    <Compile Include="../Cheats/PanelCatalog.cs" Link="Interface/PanelCatalog.cs" />
+    <Compile Include="../Cheats/GuideCatalog.cs" Link="Interface/GuideCatalog.cs" />
+    <Compile Include="../Cheats/EffectSettings.cs" Link="Interface/EffectSettings.cs" />
+    <EmbeddedResource Include="../compatibility/*.json" LogicalName="RefarmedTools.Compatibility.%(Filename).json" />
+  </ItemGroup>
+</Project>

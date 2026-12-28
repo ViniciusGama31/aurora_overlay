@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/Aplicativos/">
+    <Project Path="extras/refarmed-tools/Cheats/Cheats.csproj" />
+    <Project Path="extras/refarmed-tools/SaveEditor/SaveEditor.csproj" />
+  </Folder>
+  <Folder Name="/Bibliotecas/">
+    <Project Path="extras/refarmed-tools/Core/Core.csproj" />
+    <Project Path="extras/refarmed-tools/Desktop/Desktop.csproj" />
+  </Folder>
+  <Folder Name="/Testes/">
+    <Project Path="extras/refarmed-tools/Checks/Checks.csproj" />
+  </Folder>
+</Solution>

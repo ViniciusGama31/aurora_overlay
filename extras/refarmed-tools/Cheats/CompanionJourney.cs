@@ -1,0 +1,538 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using static Refarmed.Tools.Cheats.IntegratedWindow;
+using static Refarmed.Tools.Cheats.JourneyBook;
+using static Refarmed.Tools.Cheats.JourneyPlanner;
+using static Refarmed.Tools.JourneyHistory;
+
+namespace Refarmed.Tools.Cheats;
+
+// Ciclo de vida da Jornada. O histórico persiste entre sessões e a leitura retrata apenas a partida atual.
+internal sealed partial class Companion
+{
+    private JourneyStore journeyStore = new(Path.Combine(Desktop.DesktopUi.Storage,"journeys.sqlite3"));
+    private JourneyHistory? journal;
+    private JourneySnapshot? snapshot;
+    private DailyPlan plan = new([],[]);
+    private Dictionary<string,GameSession.VillagerReading> locations = [];
+    private long nextJourneyRead, lastRestore;
+    private string journeyView="Hoje", focusKey="", selectedPerson="Karen", section="Geral";
+    private string readingError="", writeError="", searchText="";
+    private int comparisonDay;
+    private string comparisonRoute="Normal";
+    private bool readingJourney, refreshingJourney;
+    private (JourneySnapshot Preview, GiftPlan[] Items, long Restore)? batchPreview;
+    private Task<string>? saving;
+    private bool dirty;
+    private readonly Dictionary<string,double> journeyScroll=[];
+    private readonly HashSet<string> sessionReveals=[];
+    private long giftSentAt;
+    private int lastPlanHash;
+    private bool hasPlan;
+    private static string DateLabel(int d) => d<0 ? "Sem leitura" : $"{d%30+1} de {SeasonName(d/30%4)} · Ano {d/120+1}";
+    private static string Score(int n) => n.ToString("N0",System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+
+    /// <summary>
+    /// Serializa uma versão estável do histórico antes da gravação em segundo plano. Falhas mantêm alterações
+    /// pendentes.
+    /// </summary>
+    private void SaveHistory(bool wait=false)
+    {
+        if (saving is not null && (wait || saving.IsCompleted))
+        {
+            writeError=saving.GetAwaiter().GetResult();
+            saving=null;
+            if (writeError.Length>0) { dirty=true; if(!wait) return; }
+        }
+        if (journal==null || !dirty || saving!=null) return;
+        dirty=false;
+        string id=journal.Id, json=JsonSerializer.Serialize(journal);
+        var store=journeyStore;
+        saving=Task.Run(()=>
+        {
+            try { store.Save(id,json); return ""; }
+            catch (Exception ex) when (Expected(ex) || ex is DllNotFoundException)
+            { return "Alterações não salvas · "+ex.Message; }
+        });
+        if (wait && saving!=null)
+        {
+            writeError=saving.GetAwaiter().GetResult();
+            saving=null;
+            dirty=writeError.Length!=0;
+        }
+    }
+
+    /// <summary>
+    /// Espera a gravação do perfil ativo antes de liberar as leituras e referências da partida.
+    /// </summary>
+    private void DisconnectJourney()
+    {
+        if (journal!=null && snapshot!=null) dirty=true;
+        SaveHistory(true);
+        if (writeError.Length==0) journal=null;
+        else { status.Text=writeError; readingJourney=false; }
+        snapshot=null;
+        locations.Clear();
+        sessionReveals.Clear();
+        batchPreview=null;
+        hasPlan=false;
+        plan=new([],[]);
+        readingJourney=false;
+        journeyScroll.Clear();
+        agendaOffset=backlogPage=0;
+        economyPage=0;
+        focusKey="";
+        integrated?.Advise("Escolher Jornada","Selecione o histórico desta partida.");
+    }
+
+    /// <summary>
+    /// Abre o histórico solicitado depois de garantir que mudanças da Jornada anterior não serão perdidas.
+    /// </summary>
+    private void StartJourney(JourneyHistory h)
+    {
+        if (journal!=null) DisconnectJourney();
+        if (writeError.Length>0) { DrawJourney(); return; }
+        journal=h;
+        readingJourney=true;
+        lastRestore=game?.JourneyRestores??0;
+        nextJourneyRead=0;
+        readingError="";
+        comparisonRoute=h.Route;
+        dirty=true;
+        SaveHistory();
+        JourneyTick();
+        JourneyPage("Hoje");
+    }
+
+    /// <summary>
+    /// Confere identidade da fazenda, restaurações e evidências do dia antes de atualizar o plano do
+    /// assistente.
+    /// </summary>
+    private void JourneyTick()
+    {
+        if (journal==null || !readingJourney || Environment.TickCount64<nextJourneyRead) return;
+        nextJourneyRead=Environment.TickCount64+250;
+        if (saving!=null || writeError.Length==0)
+        {
+            SaveHistory();
+            if (writeError.Length!=0)
+            {
+                integrated?.Advise("Histórico não salvo",writeError);
+                if (integratedTab=="Jornada") DrawJourney(true);
+            }
+        }
+        if (giftSentAt!=0 && pendingLive==null) giftSentAt=0;
+        if (giftSentAt!=0 && Environment.TickCount64-giftSentAt>5000)
+        {
+            integrated?.SetStatus("Sem confirmação. Confira a mochila. A rodada não será reenviada.");
+            giftSentAt=0;
+        }
+        try
+        {
+            var target=IntegratedGameSession();
+            if (target?.JourneyAtTitle==true)
+            {
+                DisconnectJourney();
+                if (integratedTab=="Jornada") JourneyPage("Jornadas");
+                return;
+            }
+            if (target==null) { MissingReading("Perfil não validado. Consulta offline disponível."); return; }
+            if (profile?.CanUseJourney!=true)
+            {
+                MissingReading("Esta build ainda não tem leitura validada para a Jornada.");
+                return;
+            }
+            var s=target.ReadJourneyWithLocations(true,out var readings);
+            if (s==null) { MissingReading("Aguardando uma leitura estável da partida."); return; }
+            if (journal.FarmToken.Length!=0 && journal.FarmToken!=s.FarmToken)
+            {
+                MissingReading("Fazenda diferente. Escolha o histórico correto em Jornadas.");
+                if(integratedTab=="Jornada" && journeyView!="Jornadas") JourneyPage("Jornadas");
+                return;
+            }
+            if(journal.LastBuild!=profile.Definition.BuildId)
+            {
+                journal.LastBuild=profile.Definition.BuildId;
+                dirty=true;
+            }
+            var places=new Dictionary<string,GameSession.VillagerReading>();
+            if (readings!=null)
+                foreach (var p in VillagerOverlay.People)
+                    if (readings.TryGetValue(p.Id,out var r) && r.Minute==s.Minute) places[p.Name]=r;
+            bool restored=target.JourneyRestores!=lastRestore && journal.Date>=0;
+            lastRestore=target.JourneyRestores;
+            if (restored || snapshot?.Day!=s.Day || snapshot.Season!=s.Season || snapshot.Year!=s.Year)
+                batchPreview=null;
+            // Inclua aqui toda entrada que possa alterar uma recomendação. Leituras repetidas evitam
+            // reconstruir o plano.
+            var hash=new HashCode();
+            hash.Add(s.Options);
+            if(integratedTab=="Jornada" && journeyView=="Economia") hash.Add(OptionsPending(s.Options));
+            hash.Add((s.Year,s.Season,s.Day,s.Minute,s.Weather,s.Weekday,s.Money,s.Stamina,s.Fatigue));
+            hash.Add((s.ToWater,s.ToHarvest,s.FarmScore,s.Recipes,s.Berries,s.MysticBerry,s.Married,s.Engaged,s.BagToken));
+            hash.Add((s.FreeSlots,s.Capacity,s.InventoryComplete,s.PlayerBirthdayDay,s.PlayerBirthdaySeason,s.Tomorrow));
+            foreach(var v in s.Affection) hash.Add(v);
+            foreach(var v in s.Values) hash.Add(v);
+            foreach(var v in s.Facts) hash.Add(v);
+            foreach(var v in s.Storage) hash.Add(v);
+            foreach(var v in s.Bag) hash.Add(v);
+            foreach(var v in places) hash.Add(v);
+            int fingerprint=hash.ToHashCode();
+            if (!restored && hasPlan && fingerprint==lastPlanHash) return;
+            lastPlanHash=fingerprint;
+            hasPlan=true;
+            locations=places;
+            // Ao voltar no tempo, comparar a nova leitura com a do futuro criaria falsas confirmações de
+            // tarefas.
+            var previous=restored ? null : snapshot;
+            snapshot=s;
+            readingError="";
+            bool newDay=journal.Date!=DayIndex(s.Year,s.Season,s.Day);
+            dirty|=journal.Observe(s,restored);
+            dirty|=JourneyRoutine.Observe(journal,s,previous);
+            dirty|=JourneyReschedule.Observe(journal,s);
+            if (newDay || previous==null)
+            {
+                comparisonDay=Math.Clamp(journal.Date,0,JourneyRoutes.Days(journal.Route)-1);
+                if (newDay)
+                {
+                    agendaOffset=backlogPage=0;
+                    journeyScroll.Clear();
+                    if(journeyView is "Tarefa" or "Confirmar") journeyView="Hoje";
+                    if(integratedTab=="Jornada" && integrated!=null) integrated.PageOffset=0;
+                }
+            }
+            Replan();
+            if (restored) integrated?.SetStatus("Estado carregado. Confira a revisão das marcações.");
+        }
+        catch (Exception ex) when (Expected(ex)) { MissingReading(ex.Message); }
+    }
+
+    /// <summary>
+    /// Sinaliza uma leitura incompleta e impede que o último estado seja apresentado como informação atual.
+    /// </summary>
+    private void MissingReading(string reason)
+    {
+        bool changed=snapshot!=null || readingError!=reason;
+        snapshot=null;
+        hasPlan=false;
+        readingError=reason;
+        batchPreview=null;
+        plan=new([],[]);
+        locations.Clear();
+        integrated?.Advise("Jornada · aguardando a partida",reason);
+        if (changed && integratedTab=="Jornada") DrawJourney(true);
+    }
+
+    /// <summary>Recalcula as tarefas e os presentes, preservando as consultas que o jogador está lendo.</summary>
+    private void Replan(bool user=false)
+    {
+        if (journal is { } h && snapshot is { } s)
+        {
+            plan=Build(h,s,locations);
+            var next=plan.Next(h);
+            int done=plan.Tasks.Count(t=>t.Automatic || h.IsDone(t.Key));
+            int total=plan.Tasks.Count(t=>!t.Routine || h.IsDone(t.Key) || !h.Skipped.Contains(t.Key));
+            var deadline=next is { End:>=0 } ? $"Até {JourneyTime(next.End)} · " : "";
+            int reviews=h.Done.Values.Count(x=>x.Review);
+            integrated?.Advise(deadline+(next?.Title??(done==total ? "Tarefas concluídas" : "Conferir agenda e pendências")),
+                writeError.Length>0 ? writeError : $"{h.Route} · {PanelCatalog.FormatTime((uint)s.Minute,integratedClock24)} · {done}/{total} tarefas · {h.Peaks.Count}/5 recordes"+
+                (reviews>0 ? $" · {reviews} para revisar" : ""));
+        }
+        if (user) { dirty=true; writeError=""; }
+        if (writeError.Length==0) SaveHistory();
+        if (integratedTab=="Jornada" && (user || journeyView is not ("Pessoas" or "Metas" or "Roteiro" or "Eventos" or "Jornadas" or "Itens")))
+            DrawJourney(true);
+    }
+
+    /// <summary>
+    /// Diferencia a abertura normal, o retorno de um editor e o acesso direto à tarefa em destaque.
+    /// </summary>
+    private void OpenJourney(string tab)
+    {
+        if (tab=="Voltar à Jornada") { JourneyPage(journeyView); return; }
+        if (tab=="Recomendação" && journal!=null && plan.Next(journal) is { } task)
+        {
+            taskSource="Hoje";
+            focusKey=task.Key;
+            JourneyPage("Tarefa");
+        }
+        else JourneyPage(journal==null ? "Jornadas" : "Hoje");
+    }
+    /// <summary>
+    /// Abre a ficha individual a partir da enciclopédia ou da seleção de um cartão no mapa social.
+    /// </summary>
+    private void OpenPerson(string name)
+    {
+        selectedPerson=name;
+        section="Geral";
+        JourneyPage("Ficha");
+    }
+    /// <summary>Muda a seção ativa da Jornada mantendo separada a navegação principal do aplicativo.</summary>
+    private void JourneyPage(string page)
+    {
+        ManualNavigation();
+        if (integrated is null) return;
+        if (integratedTab=="Jornada") journeyScroll[journeyView]=integrated.PageOffset;
+        integratedTab="Jornada";
+        if(page!=journeyView) searchText="";
+        journeyView=page;
+        DrawJourney();
+    }
+
+    /// <summary>Cria ações de navegação com destaque para a opção atual da Jornada.</summary>
+    private static Button Link(Panel body,string text,Action click,bool selected=false)
+    {
+        var b=Button(text,click);
+        b.Tag=selected;
+        body.Children.Add(b);
+        return b;
+    }
+    private static void Note(Panel body,string text,double size=14) => body.Children.Add(Label(text,size));
+    private static UniformGrid Row(Panel body,int columns)
+    {
+        var grid=new UniformGrid { Columns=columns };
+        body.Children.Add(grid);
+        return grid;
+    }
+    /// <summary>Apresenta progresso em relação ao máximo do indicador correspondente.</summary>
+    private static void Meter(Panel body,string label,int value,int total)
+    {
+        Note(body,label);
+        body.Children.Add(new ProgressBar { Minimum=0,Maximum=Math.Max(total,1),Value=value,Height=7,
+            Foreground=Brushes.YellowGreen,Background=Brushes.SaddleBrown,BorderThickness=new Thickness(0),Margin=new Thickness(4,0,4,6) });
+    }
+    /// <summary>
+    /// Recompõe a página ativa e os avisos de leitura ou gravação, conservando a rolagem quando solicitado.
+    /// </summary>
+    private void DrawJourney(bool retain=false)
+    {
+        if (integrated==null || refreshingJourney) return;
+        refreshingJourney=true;
+        try
+        {
+            double offset=retain ? integrated.PageOffset : journeyView is "Hoje" or "Pessoas" or "Eventos" ? journeyScroll.GetValueOrDefault(journeyView) : 0;
+            var body=PrepareIntegratedPage("Jornada · "+(journeyView=="Ficha" ? selectedPerson : journeyView=="Jornadas" ? "Perfis" : journeyView));
+            var nav=Row(body,3);
+            foreach(string name in new[]{"Hoje","Agenda","Pessoas","Roteiro","Presentes","Progresso"})
+                Link(nav,name=="Presentes" ? "Rodada" : name=="Progresso" && journeyView=="Ficha" ? "Balanço" : name,
+                    ()=>JourneyPage(name),journeyView==name);
+            if (writeError.Length>0)
+            {
+                Note(body,writeError);
+                Link(body,"Tentar salvar novamente",()=>{ dirty=true; SaveHistory(true); DrawJourney(); });
+            }
+            if(journal is { } j && j.Done.Values.Any(v=>v.Review) && journeyView!="Revisão")
+                Link(body,"Revisar após carregar",()=>JourneyPage("Revisão"));
+            if (readingError.Length>0 && journal!=null) Note(body,readingError);
+            switch (journeyView)
+            {
+                case "Jornadas": Profiles(body); break;
+                case "Pessoas": PersonList(body); break;
+                case "Ficha": PersonDetails(body); break;
+                case "Itens": ItemSearch(body); break;
+                case "Item": GiftDetails(body); break;
+                case "Roteiro": Compare(body); break;
+                case "Eventos": EventList(body); break;
+                case "Evento": EventDetails(body); break;
+                case "Agenda": Agenda(body); break;
+                case "Economia": EconomyView(body); break;
+                case "Progresso" when journal!=null: ProgressView(body,journal); break;
+                case "Revisão" when journal!=null: Review(body,journal); break;
+                case "Metas" when journal!=null: Objectives(body,journal); break;
+                case "Presentes": GiftRound(body); break;
+                case "Confirmar": ConfirmRound(body); break;
+                case "Tarefa" when journal!=null: TaskDetails(body,journal); break;
+                case "Hoje" when journal!=null: Checklist(body,journal); break;
+                case "Rotina" when journal!=null: Checklist(body,journal,true); break;
+                case "Atrasos" when journal!=null: Backlog(body,journal); break;
+                default: Profiles(body); break;
+            }
+            var more=Row(body,3);
+            foreach (var tab in new[]{"Eventos","Metas","Jornadas"}) Link(more,tab,()=>JourneyPage(tab),tab==journeyView);
+            if (offset>0) integrated.PageOffset=offset;
+        }
+        finally { refreshingJourney=false; }
+    }
+
+    /// <summary>
+    /// Permite retomar um histórico específico ou iniciar outro com o nível de roteiro escolhido.
+    /// </summary>
+    private void Profiles(StackPanel body)
+    {
+        Note(body,"Escolha o histórico desta partida. Cada Jornada tem um código próprio. Ao trocar de diário, selecione o histórico correspondente.");
+        if (journal!=null)
+            Link(body,"Desvincular · "+journal.Id[..6],()=>{DisconnectJourney(); DrawJourney();});
+        try
+        {
+            var profiles=journeyStore.Load();
+            if (journeyStore.Warning!=null) Note(body,journeyStore.Warning);
+            foreach(var h in profiles)
+                Link(body,$"Retomar {h.Route} · {h.Id[..6]} · {DateLabel(h.Date)}",()=>StartJourney(h),journal?.Id==h.Id);
+        }
+        catch(Exception e) when(Expected(e) || e is DllNotFoundException) { Note(body,"Histórico indisponível · "+e.Message); return; }
+        Note(body,"Criar nova Jornada",18);
+        var row=Row(body,2);
+        foreach (string name in JourneyRoutes.Names)
+            Link(row,name+" · "+JourneyRoutes.Days(name)+" dias",()=>StartJourney(new(){ Route=name }));
+    }
+
+    /// <summary>
+    /// Organiza tarefas por situação e separa os cuidados diários da visão completa do roteiro.
+    /// </summary>
+    private void Checklist(StackPanel body,JourneyHistory h,bool routine=false)
+    {
+        if (snapshot==null) { Note(body,"Abra uma partida para atualizar o checklist."); return; }
+        Note(body,$"{DateLabel(h.Date)} · {PanelCatalog.FormatTime((uint)h.Minute,integratedClock24)} · {h.Route} · {h.Id[..6]}",13);
+        if (h.Date>=JourneyRoutes.Days(h.Route)) Note(body,"Fim do roteiro. O Aurora continua sugerindo metas.");
+        var chores=plan.Tasks.Where(t=>t.Routine).ToList();
+        bool Dismissed(DailyTask t)=>t.Routine && !h.IsDone(t.Key) && h.Skipped.Contains(t.Key);
+        int finished=chores.Count(t=>t.Automatic || h.IsDone(t.Key));
+        int skipped=chores.Count(Dismissed);
+        var filters=Row(body,3);
+        Link(filters,"Rotina",()=>JourneyPage("Rotina"),routine);
+        Link(filters,"Atrasos",()=>JourneyPage("Atrasos"));
+        Link(filters,"+ Objetivo",()=>JourneyPage("Metas"));
+        if(!routine) Link(body,"Economia · "+Score(snapshot.Money)+" G"+(snapshot.Options.HardMode ? " · Difícil" : ""),()=>JourneyPage("Economia"));
+        Meter(body,$"Rotina de hoje · {finished}/{chores.Count-skipped}"+(skipped>0 ? $" · {skipped} dispensadas" : ""),finished,chores.Count-skipped);
+        if(h.SkippedDays>0) Note(body,h.SkippedDays==1 ? "Um dia sem leitura. Veja o roteiro em Atrasos." :
+            $"{h.SkippedDays} dias sem leitura. Veja o roteiro em Atrasos.",13);
+        if (snapshot.ToWater==null) Note(body,"Volte ao campo para conferir a rega e a colheita.",13);
+        var displayed=routine ? chores : plan.Tasks.Where(t=>!Dismissed(t));
+        foreach (var group in displayed.GroupBy(t=>Dismissed(t) ? "Dispensadas hoje" : t.Automatic || h.IsDone(t.Key) ? "Concluídas" :
+            t.Later ? routine ? "Opcionais ou adiadas" : "Aguardar ou revisar" : "Agora").OrderBy(g=>g.Key=="Agora" ? 0 : g.Key=="Concluídas" ? 2 : 1))
+        {
+            Note(body,group.Key,18);
+            foreach (var t in group)
+            {
+                var line=new DockPanel();
+                var check=Button(t.Automatic || h.IsDone(t.Key) ? "✓" : "○",()=>ToggleDaily(h,t));
+                check.Width=38;
+                check.Tag=h.IsDone(t.Key) || t.Automatic;
+                check.IsEnabled=!t.Automatic;
+                check.ToolTip=t.Automatic ? "Confirmado pelo jogo nesta Jornada" : t.Key.Contains("/gift/") ? "Confirmar ou desfazer entrega do presente" : "Marcar ou desfazer manualmente";
+                line.Children.Add(check);
+                string state=t.Automatic ? "Jogo · " : h.Done.GetValueOrDefault(t.Key)?.Review==true ? "Revisar · " : h.IsDone(t.Key) ? "Manual · " : "";
+                Link(line,state+(WindowLabel(t.Start,t.End)+" "+t.Title).Trim(),()=>{taskSource=journeyView; focusKey=t.Key; JourneyPage("Tarefa");});
+                body.Children.Add(line);
+            }
+        }
+        if(routine) Link(body,"Ver todas as tarefas de hoje",()=>JourneyPage("Hoje"));
+        else Link(body,"Ver casamento",()=>JourneyPage("Progresso"));
+    }
+
+    private string taskSource="Hoje";
+    private int backlogPage;
+    /// <summary>Expõe prazo original, possibilidade de retomada e opções de revisão de metas atrasadas.</summary>
+    private void Backlog(StackPanel body,JourneyHistory h)
+    {
+        if (snapshot==null) { Note(body,"Abra a partida para atualizar os atrasos."); return; }
+        var pending=JourneyReschedule.Schedule(h,snapshot).Pending;
+        Note(body,$"{pending.Count} etapas para conferir · {h.Route}",17);
+        Note(body,"A rotina recomeça diariamente. Metas recuperáveis entram na agenda. Datas fixas continuam no calendário original.",13);
+        if (pending.Count==0) { Link(body,"Voltar ao dia",()=>JourneyPage("Hoje")); return; }
+        const int size=6;
+        int pages=(pending.Count+size-1)/size;
+        backlogPage=Math.Clamp(backlogPage,0,pages-1);
+        var controls=Row(body,3);
+        Link(controls,"‹",()=>{backlogPage--; DrawJourney();}).IsEnabled=backlogPage>0;
+        Note(controls,$"{backlogPage+1} / {pages}");
+        Link(controls,"›",()=>{backlogPage++; DrawJourney();}).IsEnabled=backlogPage+1<pages;
+        foreach(var entry in pending.Skip(backlogPage*size).Take(size))
+        {
+            var g=entry.Goal;
+            string when=entry.Date is int d ? d==h.Date ? "Hoje" : DateLabel(d) : "Revisar";
+            Note(body,when+" · "+(g.Spoiler ? "Etapa especial" : g.Title),16);
+            Note(body,$"Prazo original · {DateLabel(DayIndex(g.Year,g.Season,g.EndDay))}\n"+entry.Reason,13);
+            var row=Row(body,2);
+            Link(row,"Ver original",()=>
+            {
+                comparisonRoute=h.Route;
+                comparisonDay=DayIndex(g.Year,g.Season,g.StartDay);
+                JourneyPage("Roteiro");
+            });
+            Link(row,"Já concluí",()=>{if(!h.IsDone(g.Id)) h.Toggle(g.Id,g.Spoiler ? "Etapa especial" : g.Title); Replan(true);});
+            Link(body,"Dispensar sem concluir",()=>{h.Skipped.Add(g.Id);Replan(true);});
+        }
+    }
+
+    /// <summary>Aplica uma marcação do usuário à tarefa do dia e reflete a mudança no plano.</summary>
+    private void ToggleDaily(JourneyHistory h,DailyTask task)
+    {
+        if (snapshot==null || task.Automatic || journal!=h || !plan.Tasks.Contains(task)) return;
+        h.Skipped.Remove(task.Key);
+        h.Toggle(task.Key,task.Title);
+        if (task.Event is string id)
+        {
+            if (h.IsDone(task.Key)) h.Done[id]=h.Done[task.Key];
+            else if (h.Done.GetValueOrDefault(id)?.Date==h.Date) h.Done.Remove(id);
+        }
+        Replan(true);
+    }
+
+    /// <summary>Mostra as evidências e ações de uma tarefa, incluindo dispensa para o dia corrente.</summary>
+    private void TaskDetails(StackPanel body,JourneyHistory h)
+    {
+        Link(body,"‹ Checklist",()=>JourneyPage(taskSource));
+        var t=plan.Tasks.FirstOrDefault(x=>x.Key==focusKey);
+        if (t==null) { Note(body,"A prioridade mudou. Confira a agenda atual."); return; }
+        Note(body,t.Title,19);
+        Note(body,(WindowLabel(t.Start,t.End)+" "+t.Reason).Trim());
+        if (t.Later && t.End>=0 && Clock(h.Minute)>Clock(t.End)) Note(body,"Horário encerrado.");
+        if (t.Goal!=null) RouteCard(body,t.Goal,h.Route,false);
+        if (t.Person!=null) Link(body,"Abrir ficha de "+t.Person,()=>OpenPerson(t.Person));
+        if (t.Event!=null) Link(body,"Abrir evento",()=>OpenEvent(t.Event));
+        if (t.Key.EndsWith("/water") || t.Key.EndsWith("/harvest") || t.Key.StartsWith("agri/"))
+            Link(body,"Ver fazenda",()=>OpenIntegratedTab("Fazenda"));
+        if(t.Routine && !h.IsDone(t.Key) && !t.Automatic)
+            Link(body,h.Skipped.Contains(t.Key) ? "Incluir novamente hoje" : "Dispensar só hoje",()=>
+            {
+                if(!h.Skipped.Remove(t.Key)) h.Skipped.Add(t.Key);
+                Replan(true);
+                JourneyPage(taskSource);
+            });
+        if (!t.Automatic) Link(body,h.IsDone(t.Key) ? "Reabrir" : t.Key.Contains("/gift/") ? "Confirmar entrega" : "Concluir manualmente",()=>ToggleDaily(h,t));
+        else if(h.Done.TryGetValue(t.Key,out var mark))
+            Note(body,$"Confirmado pelo jogo · {DateLabel(mark.Date)} às {JourneyTime(mark.Minute)}");
+        else Note(body,"Objetivo atendido na leitura atual.");
+    }
+
+    /// <summary>
+    /// Permite revisar confirmações que podem ter perdido validade após carregar um estado anterior.
+    /// </summary>
+    private void Review(StackPanel body,JourneyHistory h)
+    {
+        Note(body,"Revisar após carregar. Confirme apenas o que continua válido.");
+        foreach (var (key,mark) in h.Done.Where(v=>v.Value.Review))
+        {
+            Note(body,$"{DateLabel(mark.Date)} · {JourneyTime(mark.Minute)} · {mark.Label}");
+            var row=Row(body,2);
+            Link(row,"Confirmar",()=>{h.Done[key]=mark with {Review=false}; Replan(true);});
+            Link(row,"Reabrir",()=>{h.Done.Remove(key); h.AutoGoals.Remove(key); Replan(true);});
+        }
+        Link(body,"Voltar ao dia",()=>JourneyPage("Hoje"));
+    }
+
+    /// <summary>Gerencia objetivos avulsos e recorrentes associados ao histórico escolhido.</summary>
+    private void Objectives(StackPanel body, JourneyHistory h)
+    {
+        Note(body,"Escreva sua meta com o mouse. As diárias se renovam a cada manhã.");
+        AddVirtualKeyboard(body,value=>searchText=value,searchText);
+        var row=Row(body,2);
+        foreach(bool repeat in new[]{false,true})
+            Link(row,repeat ? "Todos os dias" : "Só hoje",()=>
+            {
+                if (snapshot==null || string.IsNullOrWhiteSpace(searchText)) { integrated?.SetStatus("Abra a partida e digite um objetivo."); return; }
+                h.Personal.Add(new(Guid.NewGuid().ToString("N"),searchText.Trim(),h.Date,repeat));
+                searchText="";
+                Replan(true);
+                JourneyPage("Hoje");
+            });
+        foreach (var p in h.Personal.Where(p=>p.Repeat || p.Date==h.Date))
+            Link(body,"Remover · "+p.Label,()=>{h.Personal.Remove(p); Replan(true);});
+    }
+}
