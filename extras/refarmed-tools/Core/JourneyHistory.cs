@@ -15,27 +15,56 @@ public sealed record JourneyGoal(string Id, string Label, int Date, bool Repeat)
 /// leituras válidas.</summary>
 public sealed class JourneyHistory : IJsonOnDeserializing, IJsonOnDeserialized
 {
+    /// <summary>Nomes do catálogo que podem receber uma marca em <see cref="Peaks"/>.</summary>
     public static readonly string[] Candidates = ["Ann","Elli","Karen","Mary","Popuri"];
+    /// <summary>Identificador da Jornada em formato GUID sem separadores. Também separa os planos
+    /// agrícolas no disco.</summary>
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    /// <summary>Nome de um dos roteiros de <see cref="JourneyRoutes.Names"/>.</summary>
     public string Route { get; set; } = "Normal";
+    /// <summary>Versão do roteiro registrada no histórico. A versão da estrutura do SQLite é
+    /// independente.</summary>
     public string RouteVersion { get; set; } = "1.0.0";
+    /// <summary>Identificador da última versão do port usada pela Jornada.</summary>
     public string LastBuild { get; set; } = "";
+    /// <summary>Identidade da fazenda associada no primeiro registro. Uma divergência interrompe
+    /// as atualizações.</summary>
     public string FarmToken { get; set; } = "";
+    /// <summary>Último dia absoluto confirmado a partir de zero, ou -1 antes da primeira
+    /// observação.</summary>
     public int Date { get; set; } = -1;
+    /// <summary>Menor data observada, inclusive ao retornar a um estado mais antigo.</summary>
     public int StartedOn { get; set; } = -1;
+    /// <summary>Dias sem leitura no último avanço de data. Uma volta no tempo zera essa
+    /// lacuna.</summary>
     public int SkippedDays { get; set; }
+    /// <summary>Chaves de conclusões automáticas, separadas das decisões manuais para possibilitar
+    /// a revisão.</summary>
     public HashSet<string> AutoGoals { get; set; } = [];
-    // Só evidências da data ativa. Não guardar o inventário nem o estado do jogo.
+    /// <summary>Evidências do dia ativo. O histórico não precisa armazenar uma cópia do inventário.</summary>
     public HashSet<string> TodayObserved { get; set; } = [];
+    /// <summary>Minutos desde a meia-noite na leitura mais recente, ou -1 antes da
+    /// conexão.</summary>
     public int Minute { get; set; } = -1;
+    /// <summary>Confirmações por chave de tarefa, inclusive as que aguardam revisão após uma
+    /// restauração.</summary>
     public Dictionary<string, JourneyMark> Done { get; set; } = [];
+    /// <summary>Primeira vez em que cada pretendente alcançou 65.535 pontos nas leituras
+    /// aceitas.</summary>
     public Dictionary<string, JourneyMark> Peaks { get; set; } = [];
+    /// <summary>Maior pontuação observada por nome. Uma queda posterior não apaga o
+    /// recorde.</summary>
     public Dictionary<string, int> Best { get; set; } = [];
+    /// <summary>Versão da ordem dos duendes usada na leitura dos recordes. O formato atual é
+    /// 2.</summary>
     public int SpriteOrder { get; set; } = 2;
 
-    // O histórico 2.1 guardava os máximos lidos na ordem antiga da RAM. Migrar só esses
-    // valores, uma vez. As marcações pessoais foram feitas por nome e continuam válidas.
+    /// <summary>Parte da ordem de duendes da versão 2.1 para reconhecer históricos sem o campo <see
+    /// cref="SpriteOrder"/>. Arquivos mais recentes substituem esse valor durante a
+    /// leitura.</summary>
     void IJsonOnDeserializing.OnDeserializing() => SpriteOrder=1;
+    /// <summary>Migra uma única vez os recordes dos duendes pela posição original na RAM. As
+    /// marcações pessoais já foram feitas por nome e permanecem intactas.</summary>
     void IJsonOnDeserialized.OnDeserialized()
     {
         if(SpriteOrder!=1 || Best is null) return;
@@ -47,17 +76,26 @@ public sealed class JourneyHistory : IJsonOnDeserializing, IJsonOnDeserialized
         }
         SpriteOrder=2;
     }
+    /// <summary>Metas criadas pelo jogador, com datas próprias independentes do roteiro.</summary>
     public List<JourneyGoal> Personal { get; set; } = [];
-    // Preferências de planejamento por Jornada. Nenhuma delas altera itens ou dinheiro.
+    /// <summary>Quantidades reservadas por ID de item. O planejamento preserva essas unidades para outros usos.</summary>
     public Dictionary<int,int> IngredientReservations { get; set; } = [];
+    /// <summary>Meta de economia em G. A preferência não altera o saldo da fazenda.</summary>
     public int SavingsTarget { get; set; }
+    /// <summary>Etapas dispensadas sem confirmação. Para tarefas diárias, a chave inclui o
+    /// dia.</summary>
     public HashSet<string> Skipped { get; set; } = [];
+    /// <summary>Identificadores de conteúdo revelado individualmente pelo jogador.</summary>
     public HashSet<string> Revealed { get; set; } = [];
+    /// <summary>Preferência de exibição dos detalhes de eventos desta Jornada.</summary>
     public bool Spoilers { get; set; }
     /// <summary>Converte ano e dia iniciados em 1 e estação iniciada em 0 para a linha do tempo do
     /// histórico.</summary>
     public static int DayIndex(int year,int season,int day) => (year - 1) * 120 + season * 30 + day - 1;
+    /// <summary>Formata o dia absoluto como ano, dia e estação, ou indica que a data está
+    /// ausente.</summary>
     public static string Stamp(int date) => date < 0 ? "sem data" : $"Ano {date / 120 + 1} · {date % 30 + 1}/{date / 30 % 4 + 1}";
+    /// <summary>Considera concluída somente uma marca existente e sem revisão pendente.</summary>
     public bool IsDone(string key) => Done.TryGetValue(key, out var item) && !item.Review;
     /// <summary>Registra uma decisão manual e retira a associação anterior a uma conclusão detectada pelo
     /// jogo.</summary>
@@ -126,21 +164,39 @@ public sealed class JourneyHistory : IJsonOnDeserializing, IJsonOnDeserialized
 
 /// <summary>Guarda cada Jornada como documento JSON no SQLite do Windows e conserva uma revisão anterior por
 /// identificador.</summary>
-// SQLite ships with Windows 10/11. Keep writes atomic and retain the last valid
-// revision in the same transaction. No paths to the port or its saves are used.
 public sealed class JourneyStore(string path)
 {
+    // A biblioteca do Windows recebe texto em UTF-8. O banco da Jornada é separado dos arquivos
+    // do jogo.
     private const string Lib = "winsqlite3.dll";
+    /// <summary>Abre o arquivo pelo nome em UTF-8 e retorna a conexão usada nas operações da
+    /// Jornada.</summary>
     [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] private static extern int sqlite3_open_v2([MarshalAs(UnmanagedType.LPUTF8Str)] string filename,out nint db,int flags,nint vfs);
+    /// <summary>Libera a conexão ao fim de cada operação, depois da finalização das
+    /// instruções.</summary>
     [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] private static extern int sqlite3_close(nint db);
+    /// <summary>Limita em milissegundos a espera por um bloqueio da base local.</summary>
     [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] private static extern int sqlite3_busy_timeout(nint db,int ms);
+    /// <summary>Compila a instrução SQL antes de associar os valores. O chamador libera a instrução
+    /// com <c>sqlite3_finalize</c>.</summary>
     [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] private static extern int sqlite3_prepare_v2(nint db,[MarshalAs(UnmanagedType.LPUTF8Str)] string sql,int len,out nint stmt,nint tail);
+    /// <summary>Associa texto UTF-8 a um parâmetro numerado a partir de um. O modo transitório copia
+    /// o conteúdo para o SQLite.</summary>
     [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] private static extern int sqlite3_bind_text(nint stmt,int index,[MarshalAs(UnmanagedType.LPUTF8Str)] string value,int len,nint destructor);
+    /// <summary>Avança a instrução e informa se há uma linha disponível, se o comando terminou ou se
+    /// ocorreu um erro.</summary>
     [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] private static extern int sqlite3_step(nint stmt);
+    /// <summary>Fornece o ponteiro UTF-8 da coluna na linha atual, com índices iniciados em
+    /// zero.</summary>
     [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] private static extern nint sqlite3_column_text(nint stmt,int index);
+    /// <summary>Libera a instrução preparada mesmo quando a leitura de uma linha falha.</summary>
     [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] private static extern int sqlite3_finalize(nint stmt);
+    /// <summary>Devolve a descrição UTF-8 do erro da conexão para compor a mensagem do
+    /// histórico.</summary>
     [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] private static extern nint sqlite3_errmsg(nint db);
 
+    /// <summary>Converte um resultado diferente de SQLITE_OK em erro de leitura ou gravação. <see
+    /// cref="Execute"/> trata os códigos de linha e conclusão antes desta verificação.</summary>
     private static void Check(nint db,int code)
     {
         if (code != 0) throw new IOException("Histórico da Jornada · " + Marshal.PtrToStringUTF8(sqlite3_errmsg(db)));
@@ -152,19 +208,26 @@ public sealed class JourneyStore(string path)
         Check(db,sqlite3_prepare_v2(db,sql,-1,out var st,0));
         try
         {
+            // Os parâmetros começam em 1. O último -1 (SQLITE_TRANSIENT) pede ao SQLite uma cópia do
+            // texto.
             for (int i=0;i<args.Length;i++) Check(db,sqlite3_bind_text(st,i+1,args[i],-1,-1));
             int result;
+            // SQLITE_ROW (100) disponibiliza uma linha até o próximo passo. SQLITE_DONE (101) encerra o
+            // comando.
             while ((result=sqlite3_step(st))==100) row?.Invoke(st);
             if (result!=101) Check(db,result);
         }
         finally { sqlite3_finalize(st); }
     }
+    /// <summary>Copia o texto da linha antes de avançar ou liberar a instrução. Uma coluna nula
+    /// resulta em texto vazio.</summary>
     private static string Column(nint st,int index) => Marshal.PtrToStringUTF8(sqlite3_column_text(st,index)) ?? "";
     /// <summary>Abre a base local, verifica o formato antes de qualquer migração e limita o tempo de espera
     /// por uma trava.</summary>
     private void Use(Action<nint> work)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        // Abra para leitura e escrita (2), criando a base se necessário (4).
         int result=sqlite3_open_v2(path,out var db,6,0);
         try
         {
@@ -188,6 +251,8 @@ public sealed class JourneyStore(string path)
         finally { sqlite3_close(db); }
     }
 
+    /// <summary>Aviso da última leitura sobre recuperação pela revisão anterior ou registro que
+    /// não pôde ser aberto.</summary>
     public string? Warning { get; private set; }
     /// <summary>Tenta a revisão anterior de cada registro se o conteúdo atual estiver ilegível. Preserva no
     /// disco os registros irrecuperáveis.</summary>
@@ -221,6 +286,8 @@ public sealed class JourneyStore(string path)
         }));
         return all;
     }
+    /// <summary>Serializa o histórico usando seu próprio identificador como chave da
+    /// linha.</summary>
     public void Save(JourneyHistory h) => Save(h.Id,JsonSerializer.Serialize(h));
     /// <summary>Grava o novo documento e seu antecessor na mesma transação. Repetir um salvamento idêntico
     /// conserva a revisão útil.</summary>

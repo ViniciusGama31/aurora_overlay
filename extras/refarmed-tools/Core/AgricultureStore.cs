@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace Refarmed.Tools;
 
-// O arquivo local é separado por Jornada e estação absoluta. FarmToken protege contra a troca de fazenda.
+// O nome do arquivo combina Jornada e estação absoluta. FarmToken protege contra a troca de fazenda.
+// Use Save para editar o rascunho e apply somente depois da confirmação do jogador.
 public static partial class AgriculturePlanner
 {
     /// <summary>Plano aceito pelo jogador e data que serve de origem para todas as previsões.</summary>
@@ -12,8 +13,12 @@ public static partial class AgriculturePlanner
     public sealed record Saved(int Version, string JourneyId, string FarmToken, int Season,
         AgricultureLayout? Draft, Selection? Active);
 
+    /// <summary>Diretório base dos planos. Os testes podem apontá-lo para uma pasta
+    /// isolada.</summary>
     public static string Storage { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RefarmedTools");
+    // Leitura, substituição do arquivo e atualização do cache compartilham esta trava dentro do
+    // processo.
     private static readonly object Gate = new();
     private static (string File, Saved Value)? cached;
 
@@ -90,7 +95,8 @@ public static partial class AgriculturePlanner
         }
     }
 
-    // Ler esta página nunca aceita uma simulação. A única fonte de tarefas é a seleção explícita.
+    /// <summary>Gera tarefas apenas da seleção publicada. Leituras indisponíveis e datas anteriores
+    /// à publicação não acrescentam tarefas à Jornada.</summary>
     public static IReadOnlyList<JourneyGoal> Goals(string journeyId, string farmToken, int date)
     {
         if (date is < 0 or >= 11880 || !Guid.TryParseExact(journeyId, "N", out _) || string.IsNullOrWhiteSpace(farmToken))
@@ -114,6 +120,8 @@ public static partial class AgriculturePlanner
         if (elapsed == 0) Add("plant", "Plano · semear " + string.Join(", ", crops.Select(g => $"{g.Count()} × {g.Key.Name}")));
         if (crops.Any(g => g.Key.LastDay(selection.Date % 30 + 1) > date % 30 + 1))
             Add("water", "Plano · verificar a rega dos canteiros");
+        // Em culturas recorrentes, o primeiro ciclo tem duração própria. Só o excedente entra no
+        // módulo.
         var ripe = crops.Select(g => g.Key).Where(c => elapsed == c.Days ||
             c.Repeat > 0 && elapsed > c.Days && (elapsed - c.Days) % c.Repeat == 0).ToArray();
         if (ripe.Length > 0) Add("harvest", "Colheita prevista · " + string.Join(", ", ripe.Select(c => c.Name)));

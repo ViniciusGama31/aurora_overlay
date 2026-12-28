@@ -17,10 +17,12 @@ internal sealed class GuideView : DockPanel
     private readonly Button back = new() { Content = "Voltar ao cheat", Visibility = Visibility.Collapsed };
     private Action? returnToCheat;
 
+    /// <summary>Monta a busca do painel clássico e exibe a fonte da ficha selecionada junto ao texto.</summary>
     internal GuideView()
     {
         Margin = new Thickness(6);
         var controls = new StackPanel();
+        // Mantenha esta ordem alinhada a GuideSection. Open e Refresh convertem o índice diretamente.
         foreach (string label in new[] { "Estratégias", "Dicas, mitos e falhas", "Presentes por personagem", "Presentes por item" })
             section.Items.Add(label);
         AutomationProperties.SetName(section, "Seção do Guia");
@@ -52,6 +54,7 @@ internal sealed class GuideView : DockPanel
     /// <summary>Abre uma seção de referência com a consulta recebida da ficha de origem.</summary>
     internal void Open(GuideSection category, string query = "", Action? returnAction = null)
     {
+        // Apenas uma ficha aberta a partir de um comando possui um destino de retorno.
         returnToCheat = returnAction;
         back.Visibility = returnAction is null ? Visibility.Collapsed : Visibility.Visible;
         section.SelectedIndex = (int)category;
@@ -72,6 +75,7 @@ internal sealed class GuideView : DockPanel
         if (section.SelectedIndex < 0)
             return;
         var query = search.Text.Trim();
+        // A busca compara o título em português e aceita a consulta sem acentos ou maiúsculas.
         results.ItemsSource = GuideCatalog.Articles((GuideSection)section.SelectedIndex)
             .Where(article => query.Length == 0 || Portuguese.IndexOf(article.Title, query,
                 CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0)

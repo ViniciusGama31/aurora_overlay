@@ -4,6 +4,14 @@ Gera e valida a distribuição portátil do Aurora para Windows x64.
 .DESCRIPTION
 Usa uma pasta exclusiva por execução. Nenhum executável do jogo ou arquivo de
 partida entra na preparação. Os artefatos anteriores permanecem em dist.
+.PARAMETER MineLayerCompiler
+Caminho do compilador Clang encaminhado ao script de MineExactLayer.
+.PARAMETER VulkanHeaders
+Raiz dos cabeçalhos do Vulkan, com o subdiretório vulkan.
+.EXAMPLE
+./extras/refarmed-tools/publish.ps1 -MineLayerCompiler C:\msys64\clang64\bin\clang.exe
+.OUTPUTS
+O último caminho impresso aponta para o ZIP validado. A soma SHA-256 fica em um arquivo adjacente.
 #>
 [CmdletBinding()]
 param(
@@ -14,6 +22,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $repository = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $dist = Join-Path $repository 'dist'
+# Compartilhe a versão com os projetos gerenciados para que o nome do pacote identifique
+# a mesma entrega exibida nos metadados dos aplicativos.
 $version = ([xml](Get-Content -Raw -LiteralPath "$PSScriptRoot/Directory.Build.props")).Project.PropertyGroup.Version
 if ($version -notmatch '^\d+\.\d+\.\d+(-[a-z0-9.]+)?$') { throw 'Versão de distribuição inválida.' }
 $archive = Join-Path $dist "Aurora-$version-win-x64.zip"
@@ -39,6 +49,8 @@ foreach ($project in @('Cheats', 'SaveEditor')) {
 }
 
 # A suíte usa dados sintéticos. O catálogo completo contém spoilers e serve para auditoria.
+# O exportador resolve os arquivos de referência a partir da raiz do repositório. O finally
+# restaura a pasta do chamador mesmo quando uma verificação falha.
 Push-Location $repository
 try {
     $checks = Join-Path $PSScriptRoot 'Checks/Checks.csproj'
@@ -93,6 +105,7 @@ try {
     }
 }
 finally { $zip.Dispose() }
+# O ZIP já está fechado. Calcule a soma a partir do arquivo definitivo em dist.
 Move-Item -LiteralPath $temporary -Destination $archive
 $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText("$archive.sha256", "$digest  $([IO.Path]::GetFileName($archive))" + [Environment]::NewLine, [Text.Encoding]::ASCII)

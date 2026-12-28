@@ -1,11 +1,22 @@
 namespace Refarmed.Tools.Cheats;
 
 /// <summary>Índices de navegação do guia clássico e do guia integrado.</summary>
-internal enum GuideSection { Strategies, Tips, People, Items }
+internal enum GuideSection
+{
+    /// <summary>Artigos de planejamento e progresso.</summary>
+    Strategies,
+    /// <summary>Consultas rápidas sobre mecânicas do jogo.</summary>
+    Tips,
+    /// <summary>Reações aos presentes agrupadas por personagem.</summary>
+    People,
+    /// <summary>Busca inversa das reações dos moradores por presente.</summary>
+    Items
+}
 
 /// <summary>Conteúdo editorial acompanhado de sua origem para consulta posterior.</summary>
 internal sealed record GuideArticle(string Title, string Body, string Source)
 {
+    /// <summary>Usa o título nas listas de navegação e reserva o corpo para a leitura da ficha.</summary>
     public override string ToString() => Title;
 }
 
@@ -21,6 +32,8 @@ internal static class GuideCatalog
     /// </summary>
     private sealed record Gift(string Person, string Item, int Reaction, string Source);
     private static readonly Gift[] Gifts = ReadGifts();
+    // As duas direções de busca partem dos mesmos pares. Os índices são montados sob demanda
+    // e compartilhados entre consultas para que a ficha e a busca inversa concordem.
     private static readonly Lazy<GuideArticle[]> People = new(() => Gifts.GroupBy(gift => gift.Person)
         .Select(group => new GuideArticle(group.Key, Format(group, gift => gift.Item), group.First().Source))
         .OrderBy(article => article.Title).ToArray());
@@ -53,6 +66,8 @@ internal static class GuideCatalog
     {
         var gifts = new Dictionary<(string Person, string Item), Gift>();
         var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // Cada linha traz personagens, caminho da fonte e cinco listas na ordem de Reactions.
+        // Uma coluna vazia deve manter sua posição para não deslocar as avaliações seguintes.
         foreach (string line in GiftExamples.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             string[] columns = line.Split('|');
@@ -65,6 +80,8 @@ internal static class GuideCatalog
                     gifts.Add((person, item), new(person, item, reaction, source));
             }
         }
+        // A matriz compacta complementa os exemplos. Uma classificação explícita substitui o par
+        // já cadastrado, enquanto um ponto preserva o exemplo, se houver.
         string[] items = CommonItems.Split(';');
         foreach (string row in CommonGifts.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -112,6 +129,8 @@ internal static class GuideCatalog
     ];
 
     // Cada posição corresponde a um item de CommonItems. 0–4 indicam a reação e ponto indica ausência de classificação única.
+    // Ao reordenar os itens, ajuste a mesma coluna em todas as linhas. A verificação de tamanho
+    // identifica omissões, mas não identifica uma permutação entre duas colunas.
     private const string CommonItems = "Nabo;Batata;Pepino;Repolho;Morango;Tomate;Milho;Cebola;Abóbora;Abacaxi;Berinjela;Cenoura;Batata-doce;Espinafre;Pimentão;Maçã;Uva silvestre;Broto de bambu;Cogumelo;Trufa;Erva azul;Erva vermelha;Erva verde;Ovo;Ovo das fontes termais;Leite;Queijo;Mel;Farinha;Chocolate;Vinho;Peixe pequeno;Peixe médio;Peixe grande;Cobre;Prata;Ouro;Mystrile;Oricalco;Adamantita;Flor Gota da Lua;Flor Pink Cat";
     private const string CommonGifts = """
 Ann|222211222122222112223431011220233144444222

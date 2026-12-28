@@ -21,6 +21,7 @@
   <a href="docs/manual/README.md">Ler o manual</a> ·
   <a href="docs/catalogo.md">Catálogo</a> ·
   <a href="docs/arquitetura.md">Arquitetura</a> ·
+  <a href="docs/guia-do-codigo.md">Guia do código</a> ·
   <a href="CONTRIBUTING.md">Contribuir</a>
 </p>
 
@@ -92,6 +93,8 @@ As **57 páginas** estão disponíveis [para leitura no GitHub](docs/manual/READ
 <br clear="right">
 
 ## Engenharia do projeto
+
+O [guia do código](docs/guia-do-codigo.md) liga cada funcionalidade à sua implementação e aos testes relacionados. Para acompanhar um clique da interface até a confirmação no jogo, siga o [exemplo de rega](docs/contratos.md#exemplo-de-rega). Os [contratos de dados](docs/contratos.md) também explicam a integração entre C# e C, os calendários da Jornada e a persistência local.
 
 A solução combina **C# e WPF no .NET 10**, integração com janelas via **Win32**, histórico local em **SQLite** e uma camada nativa em **C17 e Vulkan**. O trabalho de integração abrange três problemas que aparecem durante uma partida real.
 

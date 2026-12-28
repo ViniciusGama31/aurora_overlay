@@ -9,13 +9,16 @@
 
 // Esta camada compartilha com o Aurora os estados da visita e os resultados dos comandos ao vivo.
 enum { WIDTH = 10, CELLS = WIDTH * WIDTH, SLOT_COUNT = 8, RAM_SIZE = 0x200000 };
+// EMPTY representa uma escavação válida sem prêmio. UNCHANGED indica uma célula excluída
+// do sorteio. O editor da grade e o minimapa precisam preservar essa distinção.
 enum { EMPTY = 0, WINTER_BERRY = 6, WINTER_SPECIAL = 7, WATERFALL_BERRY = 7, STAIRS = 254, UNCHANGED = 255 };
 enum { WINTER = 0x37, WATERFALL = 0x43 };
 enum { NORMAL = 1, EXACT, STOPPING, UNAVAILABLE, READY };
 enum { APPLY = 1, STOP };
 enum { NONE, INCOMPATIBLE, TRANSITION, DIRTY, STALE, INVALID_GRID, NOT_SOLO, ARM_FAILED };
 
-// Each supported standalone game build has its own layout, selected by file digest.
+// Cada binário revisado tem uma disposição própria. A identificação usa o conteúdo do arquivo,
+// pois duas compilações podem exibir a mesma versão ao jogador.
 typedef struct {
     uint8_t digest[32];
     uint32_t cpu, ram, scratch, input_script, machine, role, player_two, status, serial;
@@ -76,6 +79,8 @@ enum {
 
 // Contrato binário com MineExactConnection. A proposta do painel e a resposta do jogo têm revisões
 // independentes.
+// O painel publica command_revision e a proposta. O jogo devolve status_revision, o estado
+// e a grade confirmada. O campo area, embora anterior a status_revision, pertence à resposta.
 typedef struct {
     uint32_t magic;
     uint32_t version;
@@ -95,8 +100,8 @@ typedef struct {
     uint32_t visit;
 } MineMapping;
 
-/* A single bounded batch prepared from the catalog. The game thread first
- * validates every comparison, then commits the batch at its frame boundary. */
+// O canal de edição aceita um lote por vez. Todas as comparações são verificadas antes da
+// primeira substituição no limite do quadro.
 // O canal de comandos é separado da grade. Os dois lados precisam concordar quanto ao cabeçalho e à
 // capacidade.
 enum { LIVE_CAPACITY = 65536, LIVE_HEADER = 48 };
@@ -104,6 +109,7 @@ typedef struct {
     volatile LONG revision;
     volatile LONG acknowledged;
     uint32_t result, serial, area, overlay, size, count;
+    // enabled vem do painel. reserved[0] é a confirmação de prontidão da camada (LiveOffset + 36).
     uint32_t enabled, reserved[3];
     uint8_t data[LIVE_CAPACITY];
 } LiveMapping;
@@ -140,6 +146,7 @@ static unsigned previous_area;
 static BOOL exact, stopping;
 static volatile LONG armed;
 
+// Diagnóstico opcional em stderr. A ausência de uma saída válida não altera a partida.
 static void trace(const char *event, unsigned first, unsigned second, unsigned third, unsigned fourth)
 {
     if (!trace_file || trace_file == INVALID_HANDLE_VALUE)
@@ -151,6 +158,8 @@ static void trace(const char *event, unsigned first, unsigned second, unsigned t
         WriteFile(trace_file, line, (DWORD)length, &written, NULL);
 }
 
+// Use memcpy para ler escalares sem exigir alinhamento natural dos campos no bloco recebido.
+// O formato little-endian do jogo coincide com o da plataforma Windows x64.
 static uint16_t load16(const uint8_t *address)
 {
     uint16_t value;
@@ -214,7 +223,8 @@ static void consume_live(void)
         live->area != load32(ram + GUEST_AREA) || count == 0 || count > 3000 || size > LIVE_CAPACITY)
         goto acknowledge;
 
-    /* The publisher leaves the message immutable until acknowledgement. */
+    // LiveBatch.Encode mantém a ordem endereço, tamanho, indicador, valor anterior e, se
+    // houver escrita, valor novo. A revisão só é liberada ao final das duas passagens.
     uint32_t pos = 0;
     for (uint32_t i = 0; i < count; ++i) {
         if (pos > size || size - pos < 12)
@@ -234,6 +244,8 @@ static void consume_live(void)
     // aplicação.
     if (pos != size || revision != (uint32_t)live->revision || !live->enabled)
         goto acknowledge;
+    // Agora todas as condições foram comparadas com o mesmo estado inicial. Uma entrada apenas
+    // de consulta ocupa espaço no lote, mas deve ser ignorada na fase de aplicação.
     pos = 0;
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t address = load32(live->data + pos);
@@ -257,11 +269,14 @@ static BOOL item_available(unsigned mask)
     return ((load32(ram + GUEST_FLAG) | load32(ram + GUEST_PENDING_FLAG)) & mask) == 0;
 }
 
+// O índice interno do andar começa em zero. A interface apresenta a primeira linha como andar 1.
 static const uint8_t *weight_row(unsigned area, int floor)
 {
     return ram + (area == WINTER ? GUEST_WINTER_WEIGHTS : GUEST_LOOT_WEIGHTS) + floor * SLOT_COUNT * sizeof(uint16_t);
 }
 
+// A tabela do jogo agrupa por coluna. A grade compartilhada agrupa por linha. Manter a
+// conversão aqui evita espelhar a escada e os achados na diagonal do minimapa.
 static uint8_t recorded_tile(int floor, unsigned col, unsigned row)
 {
     return ram[GUEST_GRID + floor * CELLS + col * WIDTH + row];
@@ -286,6 +301,8 @@ static BOOL ready_grid(int floor, BOOL eligible[CELLS], uint16_t weights[SLOT_CO
     if (sum < 100 || (!winter && sum != 100))
         return FALSE;
 
+    // Em andares posteriores, confira a descida registrada no andar anterior antes de excluir
+    // a vizinhança da entrada. Uma referência inconsistente invalida a proposta inteira.
     int upstairs_col = -1, upstairs_row = -1;
     if (floor > 0) {
         upstairs_col = load16(ram + GUEST_PREVIOUS_COL);
@@ -323,6 +340,8 @@ static BOOL valid_layout(const uint8_t cells[CELLS], const BOOL eligible[CELLS],
 {
     BOOL winter = previous_area == WINTER;
     unsigned ladders = 0, berries = 0, specials = 0, sum = 0;
+    // O início da faixa precisa caber no sorteio de 0 a 99. No inverno uma entrada com peso
+    // positivo pode já estar fora desse intervalo devido à soma dos pesos anteriores.
     unsigned first_roll[SLOT_COUNT];
     for (unsigned slot = 0; slot < SLOT_COUNT; ++slot) {
         first_roll[slot] = sum;
@@ -344,6 +363,8 @@ static BOOL valid_layout(const uint8_t cells[CELLS], const BOOL eligible[CELLS],
                 ++specials;
         }
     }
+    // O último andar não tem descida. Os limites de itens únicos dependem tanto dos achados
+    // já recolhidos quanto dos que aguardam entrega.
     return ladders == (floor < WIDTH - 1 ? 1u : 0u) &&
         berries <= (item_available(winter ? 4 : 2) ? 1u : 0u) && specials <= (item_available(1) ? 1u : 0u);
 }
@@ -407,6 +428,7 @@ static void pull_command(BOOL stable, BOOL ready, int floor, const BOOL eligible
     }
 }
 
+// O valor zero identifica uma visita ou um estágio ainda não inicializado.
 static uint32_t increment(uint32_t value)
 {
     return value == UINT32_MAX ? 1 : value + 1;
@@ -415,6 +437,8 @@ static uint32_t increment(uint32_t value)
 // Mantém o contexto da visita e invalida a opção exata ao trocar de andar ou carregar um estado salvo.
 static void observe_frame(CONTEXT *thread)
 {
+    // Os comandos gerais também precisam funcionar fora das minas. Consuma-os antes de
+    // classificar a área para a máquina de estados da mineração.
     consume_live();
     uint32_t current_serial = load32(image + layout->serial);
     BOOL loaded = current_serial != serial && load32(image + layout->status) == GAME_STATE_LOADED;
@@ -453,7 +477,7 @@ static void observe_frame(CONTEXT *thread)
         reason = stable ? DIRTY : TRANSITION;
     }
     publish(state, stable ? floor + 1 : 0, reason);
-    // Keep only the frame check armed in regular use. Trace mode also observes the original rolls.
+    // Fora do modo exato basta acompanhar os quadros. O diagnóstico também observa os sorteios originais.
     BOOL watch_digs = exact || (trace_file && trace_file != INVALID_HANDLE_VALUE);
     if (watch_digs) {
         thread->Dr1 = ladder_site;
@@ -463,6 +487,8 @@ static void observe_frame(CONTEXT *thread)
     thread->Dr7 = (thread->Dr7 & ~(DWORD64)enabled_slots) | (watch_digs ? enabled_slots : frame_slot);
 }
 
+// Só associe uma escavação à grade quando o par de coordenadas couber no terreno.
+// Na dúvida, preserve o comportamento original com UNCHANGED.
 static unsigned read_dig_cell(unsigned caller_stack)
 {
     const uint32_t sp = guest_registers[29] + caller_stack;
@@ -477,11 +503,12 @@ static unsigned read_dig_cell(unsigned caller_stack)
     return col < WIDTH && row < WIDTH ? row * WIDTH + col : UNCHANGED;
 }
 
+// Converta a categoria aprovada na grade no primeiro valor da faixa de sorteio correspondente.
 static unsigned loot_roll(unsigned area, int floor, unsigned outcome)
 {
     unsigned sum = 0;
     const uint8_t *row = weight_row(area, floor);
-    // At or above the full sum, the native loot selector returns item 0 with no item side effects.
+    // A partir da soma total, o seletor do jogo devolve o item zero sem efeitos de coleta.
     unsigned end = outcome == EMPTY ? SLOT_COUNT : outcome;
     for (unsigned slot = 0; slot < end; ++slot)
         sum += load16(row + slot * sizeof(uint16_t));
@@ -499,7 +526,7 @@ static void observe_dig(CONTEXT *thread, uintptr_t instruction)
         return;
     BOOL winter = area == WINTER;
     BOOL apply = exact && area == previous_area && floor == previous_floor && serial == load32(image + layout->serial);
-    // The loot selector reserves 40 guest-stack bytes. Its caller owns the dig coordinates.
+    // O seletor de prêmios reserva 40 bytes na pilha do jogo. As coordenadas ficam no chamador.
     unsigned dig_cell = read_dig_cell(instruction == loot_site ? 40 : 0);
     uint32_t original = guest_registers[2];
     if (instruction == ladder_site) {
@@ -654,7 +681,8 @@ void mine_exact_connect(void)
         return;
     mapping = MapViewOfFile(connection, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(*mapping));
     if (mapping && mapping->magic == 0x454E494D && mapping->version == 3) {
-        /* A separate view allows the new layer to retain compatibility with the old map. */
+        // A versão 2 contém apenas a grade. A versão 3 pode mapear também o canal de edição.
+        // Mantenha a visualização original caso a extensão não esteja disponível.
         uint8_t *whole = MapViewOfFile(connection, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0,
             sizeof(*mapping) + sizeof(*live));
         if (whole) {
@@ -695,7 +723,8 @@ void mine_exact_connect(void)
     game_thread = GetCurrentThreadId();
     serial = load32(image + layout->serial);
     HMODULE owner;
-    // The handler and marked instructions stay valid for the game process lifetime, even if the launcher exits.
+    // A sessão do jogo pode sobreviver ao fechamento do launcher. O módulo que atende aos
+    // eventos precisa permanecer válido durante toda a vida do processo.
     if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
         (const char *)(uintptr_t)observe, &owner)) {
         trace("pin-failed", GetLastError(), 0, 0, 0);

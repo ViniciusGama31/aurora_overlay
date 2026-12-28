@@ -28,6 +28,8 @@ internal sealed partial class IntegratedWindow : Window
     private readonly Dictionary<string, Button> tabs = new();
     private static readonly string Assets = Path.Combine(AppContext.BaseDirectory, "OverlayAssets");
     private static readonly Dictionary<string, BitmapImage?> Images = new(StringComparer.OrdinalIgnoreCase);
+    // O retângulo preto apenas reserva a área da partida. Companion posiciona a própria
+    // janela do ReFarmed sobre os limites devolvidos por TargetRect.
     private readonly Border viewport = new() { Background = Brushes.Black, Margin = new Thickness(28) };
     private readonly StackPanel content = new();
     private readonly TextBlock message = Label("", 13);
@@ -38,7 +40,9 @@ internal sealed partial class IntegratedWindow : Window
     private readonly TextBlock heading = Label("Início", 26);
     private readonly TextBlock guidance = Label("Abrir Jornada", 17, Dark);
     private readonly TextBlock progress = Label("Roteiros · Agenda · Relações", 13, Dark);
+    /// <summary>Abre a ficha correspondente ao nome escolhido na faixa de aldeões.</summary>
     internal Action<string>? OpenPerson { get; set; }
+    /// <summary>Deslocamento vertical que a Jornada preserva ao atualizar a mesma página.</summary>
     internal double PageOffset { get => scroll.VerticalOffset; set => scroll.ScrollToVerticalOffset(value); }
     /// <summary>Atualiza o título da próxima recomendação e o resumo de progresso no cabeçalho.</summary>
     internal void Advise(string title, string subtitle)
@@ -126,8 +130,8 @@ internal sealed partial class IntegratedWindow : Window
         frame.Children.Add(frameArt);
         left.Children.Add(frame);
         var footer = Surface("panels/title_plaque.png", new Thickness(15, 8, 15, 8));
-        // The footer has the same height with or without tracked villagers. The game viewport
-        // therefore retains its size when the user selects, removes or hides a villager.
+        // Mantenha a altura do rodapé fixa. Incluir, remover ou ocultar um cartão de aldeão
+        // não deve reduzir o espaço reservado ao jogo.
         footerContent.ColumnDefinitions.Add(new ColumnDefinition());
         footerContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         villagerScroll = new ScrollViewer { Content = villagerCards, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
@@ -149,6 +153,7 @@ internal sealed partial class IntegratedWindow : Window
             arrow.Width = 27;
             arrow.MinHeight = 28;
             arrow.Margin = new Thickness(1, 3, 1, 3);
+            // Hidden reserva espaço para as setas sem provocar nova medição da faixa ao exibi-las.
             arrow.Visibility = Visibility.Hidden;
         }
         villagerScroll.ScrollChanged += (_, _) =>
@@ -217,6 +222,8 @@ internal sealed partial class IntegratedWindow : Window
         side.Margin = new Thickness(0, 10, 0, 0);
         root.Children.Add(side);
         Content = root;
+        // Depois da criação da janela nativa, o estilo e o tratamento de WM_MOUSEACTIVATE
+        // permitem usar os controles sem transferir o teclado da partida para o WPF.
         SourceInitialized += (_, _) =>
         {
             Native.MakeClickableOverlay(Handle);
@@ -227,6 +234,7 @@ internal sealed partial class IntegratedWindow : Window
         SizeChanged += (_, _) => { if (IsDashboard) FitDashboard(); else FitMap(); };
         Closing += (_, args) =>
         {
+            // Encaminhe o fechamento ao coordenador para restaurar a janela do jogo antes de destruir a moldura.
             if (!ClosingAllowed)
             {
                 args.Cancel = true;
@@ -235,9 +243,13 @@ internal sealed partial class IntegratedWindow : Window
         };
     }
 
+    /// <summary>Autoriza o fechamento definitivo depois que o coordenador conclui a restauração.</summary>
     internal bool ClosingAllowed { get; set; }
+    /// <summary>Identificador da janela WPF usado para posicioná-la em relação ao jogo.</summary>
     internal nint Handle => new WindowInteropHelper(this).Handle;
+    /// <summary>Área rolável que o coordenador preenche com a ferramenta selecionada.</summary>
     internal StackPanel ContentPanel => content;
+    /// <summary>Mostra o resultado da ação atual e libera a linha ao receber uma mensagem vazia.</summary>
     internal void SetStatus(string value)
     {
         message.Text = value;
@@ -285,6 +297,7 @@ internal sealed partial class IntegratedWindow : Window
             body.Children.Add(content);
             card.Child = body;
             villagerCards.Children.Add(card);
+            // As atualizações periódicas alteram somente os rótulos. Use o ID mesmo quando houver nomes iguais.
             villagerLabels.Add(person.Id, (location, status));
         }
         SetVillagerHudVisibility(visible);
@@ -385,6 +398,7 @@ internal sealed partial class IntegratedWindow : Window
     /// </summary>
     internal Native.Rect? TargetRect()
     {
+        // No segundo monitor o jogo já está em tela cheia. Não há retângulo de encaixe a comunicar.
         if (IsDashboard || !IsVisible || viewport.ActualWidth < 64 || viewport.ActualHeight < 64)
             return null;
         Point topLeft = viewport.PointToScreen(new Point(0, 0));
@@ -393,12 +407,14 @@ internal sealed partial class IntegratedWindow : Window
             Right = (int)Math.Round(bottomRight.X), Bottom = (int)Math.Round(bottomRight.Y) };
     }
 
+    /// <summary>Cria um rótulo com quebra de linha e seleciona a fonte de título ou de corpo pelo tamanho.</summary>
     internal static TextBlock Label(string value, double size = 14, Brush? color = null) => new()
     {
         Text = value, FontSize = size, Foreground = color ?? Cream, FontFamily = size >= 18 ? DisplayFont : BodyFont,
         Margin = new Thickness(3, 3, 3, 5), TextWrapping = TextWrapping.Wrap
     };
 
+    /// <summary>Liga o clique à ação do coordenador sem capturar o foco de teclado.</summary>
     internal static Button Button(string text, Action action)
     {
         var button = CreateButton(text);
@@ -406,6 +422,7 @@ internal sealed partial class IntegratedWindow : Window
         return button;
     }
 
+    /// <summary>Aplica o estilo compartilhado aos botões comuns e aos botões reutilizados no dashboard.</summary>
     private static Button CreateButton(string text) => new()
     {
         Content = text, Focusable = false, FontFamily = BodyFont,
@@ -413,6 +430,7 @@ internal sealed partial class IntegratedWindow : Window
         Padding = new Thickness(7, 4, 7, 4), MinHeight = 35
     };
 
+    /// <summary>Permite quebrar o texto de comandos longos sem depender de larguras fixas.</summary>
     private static DataTemplate CreateButtonText()
     {
         var label = new FrameworkElementFactory(typeof(TextBlock));
@@ -438,6 +456,7 @@ internal sealed partial class IntegratedWindow : Window
         border.AppendChild(presenter);
         border.Name = "face";
         var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+        // Tag igual a true sinaliza a seleção persistente, mesmo depois que o usuário solta o mouse.
         foreach (var (property, state, fill, ink) in new[] {
             (UIElement.IsMouseOverProperty, true, (Brush)Brushes.LemonChiffon, Dark),
             (FrameworkElement.TagProperty, true, Accent, Cream),
@@ -488,6 +507,8 @@ internal sealed partial class IntegratedWindow : Window
         selected.Setters.Add(new Setter(Control.ForegroundProperty, Cream));
         style.Triggers.Add(selected);
         style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6)));
+        // A seleção precisa acontecer no clique, pois os itens não aceitam o foco do teclado.
+        // SelectionChanged é o único responsável por notificar a ferramenta.
         style.Setters.Add(new EventSetter(UIElement.PreviewMouseLeftButtonDownEvent,
             new MouseButtonEventHandler((sender, args) =>
             {
@@ -502,11 +523,13 @@ internal sealed partial class IntegratedWindow : Window
         return list;
     }
 
+    /// <summary>Exibe uma ilustração decorativa, deixando os cliques para o controle que a contém.</summary>
     internal static Image Artwork(string file, double size) => new()
     {
         Source = Bitmap(file), Width = size, Height = size, Stretch = Stretch.Uniform, IsHitTestVisible = false
     };
 
+    /// <summary>Reserva a margem interna do conteúdo, preservando os cantos ilustrados no redimensionamento.</summary>
     private static Border Surface(string file, Thickness padding) => new SlicedSurface(file)
     {
         Padding = padding, CornerRadius = new CornerRadius(8)
@@ -517,10 +540,12 @@ internal sealed partial class IntegratedWindow : Window
     /// </summary>
     private sealed class SlicedSurface(string file) : Border
     {
+        /// <summary>Usa a imagem inteira como alternativa quando o pacote não contém o recorte central.</summary>
         protected override void OnRender(DrawingContext drawing)
         {
             string folder = Path.ChangeExtension(file, null) + "_9slice/";
             string[] names = ["top_left", "top", "top_right", "left", "center", "right", "bottom_left", "bottom", "bottom_right"];
+            // O limite de meia dimensão evita uma região central com largura ou altura negativa.
             double edge = Math.Min(22, Math.Min(ActualWidth, ActualHeight) / 2);
             double[] x = [0, edge, ActualWidth - edge, ActualWidth];
             double[] y = [0, edge, ActualHeight - edge, ActualHeight];
@@ -536,6 +561,7 @@ internal sealed partial class IntegratedWindow : Window
         }
     }
 
+    /// <summary>Usa a cor fornecida se o arquivo de arte estiver ausente.</summary>
     private static Brush ArtBrush(string file, Brush fallback) => Bitmap(file) is { } element
         ? new ImageBrush(element) { Stretch = Stretch.Fill } : fallback;
 

@@ -4,8 +4,7 @@ using static Refarmed.Tools.Cheats.JourneyPlanner;
 
 namespace Refarmed.Tools.Cheats;
 
-// Balanço da fazenda. O dinheiro disponível, o pagamento pendente e o excedente projetado têm origens
-// distintas.
+// A tela separa o dinheiro em mãos, o pagamento do caixote e o valor estimado dos excedentes.
 internal sealed partial class Companion
 {
     private int economyPage;
@@ -18,6 +17,7 @@ internal sealed partial class Companion
     /// </summary>
     private bool OptionsPending(PortOptions options)
     {
+        // Reavalie imediatamente ao trocar a sessão. Na mesma sessão, releia o arquivo a cada três segundos.
         if(!ReferenceEquals(checkedOptions,options) || Environment.TickCount64>=nextOptionsReview)
         {
             checkedOptions=options;
@@ -41,6 +41,7 @@ internal sealed partial class Companion
         var o=s.Options;
         var v=s.Values;
         string Gold(long value)=>value.ToString("N0",System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))+" G";
+        // O saldo zero é válido. Mostre indisponibilidade apenas quando o campo não foi lido.
         string Balance(string key)=>v.TryGetValue(key,out int value) ? Gold(value) : "indisponível";
         Note(body,"Em mãos · "+Gold(s.Money),19);
         if (o.Warning.Length>0) Note(body,o.Warning);
@@ -62,6 +63,7 @@ internal sealed partial class Companion
                 foreach(var (key,amount) in v.Where(p=>p.Key.StartsWith("bin:")))
                     Note(body,$"{amount} × {StockName(int.Parse(key[4..]))}",13);
             else Note(body,"Conteúdo parcial ou não confirmado. Só o valor do caixote foi considerado.",13);
+            // O valor da cesta ainda não foi enviado ao caixote. Somá-lo anteciparia uma venda não confirmada.
             Note(body,"Após o pagamento previsto · "+Gold(Math.Min(9_999_999L,s.Money+(long)pending)));
         }
         if(h.SavingsTarget>0)
@@ -72,6 +74,7 @@ internal sealed partial class Companion
         void Target(int amount)
         {
             if(journal!=h || snapshot==null) return;
+            // A meta é uma preferência do histórico. Alterar esse limite não altera o dinheiro da partida.
             h.SavingsTarget=Math.Clamp(amount,0,9_999_999);
             Replan(true);
         }
@@ -93,6 +96,7 @@ internal sealed partial class Companion
         if(stock.Length==0) Note(body,"Sem itens identificados.");
         const int size=6;
         int pages=Math.Max(1,(stock.Length+size-1)/size);
+        // O jogador pode consumir o último item de uma página enquanto consulta o estoque.
         economyPage=Math.Clamp(economyPage,0,pages-1);
         if(pages>1)
         {
@@ -114,6 +118,7 @@ internal sealed partial class Companion
                 if(journal!=h || snapshot==null) return;
                 if(amount<=0) h.IngredientReservations.Remove(item.Item);
                 else h.IngredientReservations[item.Item]=Math.Min(amount,9999);
+                // A nova reserva pode retirar um item da rodada. Exija outra prévia antes de preencher a mochila.
                 batchPreview=null;
                 Replan(true);
             }
@@ -151,5 +156,6 @@ internal sealed partial class Companion
         if(active.Count>0) Note(body,string.Join(" · ",active),13);
     }
 
+    /// <summary>Mantém o identificador à vista para diferenciar produtos ainda sem nome no guia.</summary>
     private static string StockName(int id)=>ItemName(id) is "Item desconhecido" ? $"Item {id}" : ItemName(id);
 }

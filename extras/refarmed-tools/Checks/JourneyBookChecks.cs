@@ -16,6 +16,8 @@ internal static class JourneyBookChecks
         foreach (var person in people.Values)
         {
             Require(Complete(person.Bio, person.Routine) && HasSource(person.Source), person.Name);
+            // O bebê nasce conforme o progresso da partida. Os demais aniversários devem ter uma data
+            // definida.
             Require(person.Name == "Bebê" ? person.Season == -1 && person.Birthday == -1 :
                 person.Season is >= 0 and <= 3 && person.Birthday is >= 1 and <= 30, "Aniversário de " + person.Name);
             Require(person.Alternative == -1 || person.Alternative is >= 1 and <= 30 && person.Alternative != person.Birthday,
@@ -25,6 +27,7 @@ internal static class JourneyBookChecks
             people["Mary"].Alternative == 25 && people["Popuri"].Alternative == 10 &&
             people["Elli"].Alternative == 20, "Aniversários alternativos");
 
+        // A criação do índice também rejeita IDs repetidos, que confundiriam as marcações do histórico.
         var events = JourneyBook.Events.ToDictionary(e => e.Id);
         foreach (var e in events.Values)
         {
@@ -36,6 +39,8 @@ internal static class JourneyBookChecks
             Require(e.StartMinute is >= -1 and < 1440 && e.EndMinute is >= -1 and < 1440 &&
                 (e.EndMinute == -1 || e.StartMinute <= e.EndMinute), "Horários de " + e.Id);
         }
+        // Percorra o ano inteiro para encontrar divergências entre a agenda e as exceções de rotina dos
+        // aldeões.
         for (int season = 0; season < 4; season++)
             for (int day = 1; day <= 30; day++)
             {
@@ -48,6 +53,8 @@ internal static class JourneyBookChecks
             events["festival-3-30"] is { StartMinute: 0, EndMinute: 290 }, "Limites inclusivos dos festivais");
         Require(events["cliff-job"] is { Season: 2, Day: 14, Year: 1, Scheduled: true }, "Prazo de Cliff");
 
+        // A escolha zero representa um espaço vazio. Cada outro ID da mochila precisa de uma reação por
+        // personagem.
         var inventory = Catalog.LiveFields.Single(f => f.Address == 0x71A8A && f.Rule == LiveRule.None)
             .Choices!.Where(c => c.Value != 0).Select(c => (int)c.Value).ToHashSet();
         foreach (var name in people.Keys)
@@ -60,6 +67,8 @@ internal static class JourneyBookChecks
                     JourneyBook.MatchesItem(gift, gift.Name), $"Presente de {name} 0x{gift.Id:X}");
         }
         Require(JourneyBook.Gifts("ausente").Count == 0, "Pessoa desconhecida");
+        // A comparação de alguns pares conhecidos detecta deslocamentos de coluna que uma contagem não
+        // revelaria.
         Require(Gift("Karen", 0x9F).Reaction == 0 && Gift("Popuri", 0x9F).Reaction == 4 &&
             Gift("Karen", 0xD8).Reaction == 0, "Reações a vinho e pizza");
         Require(helpers.All(name => Gift(name, 0xA6).Reaction == 0), "Farinha para os sete duendes");
@@ -76,8 +85,13 @@ internal static class JourneyBookChecks
     /// <summary>Consulta pela variante exata para que nomes semelhantes e diferenças de qualidade não ocultem
     /// regressões.</summary>
     private static JourneyGift Gift(string name, int id) => JourneyBook.Gifts(name).Single(g => g.Id == id);
+    /// <summary>Exige conteúdo visível em todos os campos editoriais obrigatórios.</summary>
     private static bool Complete(params string[] values) => !values.Any(string.IsNullOrWhiteSpace);
+    /// <summary>Verifica a forma do endereço de referência sem acessar a rede ou validar o conteúdo da
+    /// página.</summary>
     private static bool HasSource(string source) => Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.Scheme == "https";
+    /// <summary>Inclui a ficha ou o caso de busca responsável pela falha no diagnóstico da
+    /// enciclopédia.</summary>
     private static void Require(bool condition, string detail)
     {
         if (!condition) throw new InvalidOperationException("Enciclopédia da Jornada · " + detail);

@@ -8,6 +8,7 @@ on:
 permissions:
   contents: read
 
+# Uma atualização da mesma referência substitui a verificação anterior sem cancelar outras branches.
 concurrency:
   group: aurora-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -46,6 +47,7 @@ jobs:
           $clang = Join-Path $env:MSYS_ROOT 'clang64'
           $env:PATH = "$clang\bin;$env:PATH"
           ./extras/refarmed-tools/publish.ps1 -MineLayerCompiler "$clang\bin\clang.exe" -VulkanHeaders "$clang\include"
+      # O ZIP é um artefato temporário de validação. Esta etapa não cria uma release no GitHub.
       - name: Guardar pacote de teste
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

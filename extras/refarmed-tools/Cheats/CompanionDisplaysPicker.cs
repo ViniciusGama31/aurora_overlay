@@ -11,6 +11,7 @@ internal sealed partial class Companion
 {
     private DisplayChoice displayChoice = DisplayChoice.Load();
     private readonly DisplayPicker? launcherDisplays;
+    // A aba Ajustes é recriada ao navegar. A referência fraca libera o seletor que saiu da árvore visual.
     private WeakReference<DisplayPicker>? settingsDisplays;
 
     /// <summary>Insere o seletor de telas no contexto visual correspondente.</summary>
@@ -21,6 +22,7 @@ internal sealed partial class Companion
         body.Children.Add(picker);
     }
 
+    /// <summary>Descarta as seleções provisórias nas duas superfícies ao confirmar uma configuração.</summary>
     private void RefreshDisplayPicker()
     {
         launcherDisplays?.Reset();
@@ -36,6 +38,7 @@ internal sealed partial class Companion
             nint handle = new WindowInteropHelper(window).Handle;
             if (handle == 0 || !Native.TryGetMonitorWorkArea(handle, out var work))
                 return;
+            // A área útil vem em pixels físicos e os limites do WPF usam unidades de 1/96 de polegada.
             double scale = Math.Max(1, Native.GetDpiForWindow(handle) / 96d);
             window.MaxHeight = Math.Max(1, (work.Bottom - work.Top) / scale - 24);
             window.MaxWidth = Math.Max(1, (work.Right - work.Left) / scale - 24);
@@ -46,7 +49,7 @@ internal sealed partial class Companion
         window.DpiChanged += (_, _) => window.Dispatcher.InvokeAsync(Fit);
     }
 
-    // Both surfaces use inline buttons. No popup or text field may activate the dashboard.
+    // Botões na própria janela evitam abrir controles flutuantes que tomariam o foco do jogo.
     /// <summary>Seletor com rascunho próprio. Escolher um destino ainda não move a janela da partida.</summary>
     private sealed class DisplayPicker : StackPanel
     {
@@ -55,6 +58,7 @@ internal sealed partial class Companion
         private DisplayChoice draft;
         private IReadOnlyList<AuroraDisplay> lastScreens = [];
 
+        /// <summary>Inicializa uma edição independente com a configuração confirmada no launcher.</summary>
         internal DisplayPicker(Companion owner, bool overlay)
         {
             this.owner = owner;
@@ -64,6 +68,7 @@ internal sealed partial class Companion
             Refresh();
         }
 
+        /// <summary>Descarta o rascunho local e enumera novamente as telas disponíveis.</summary>
         internal void Reset()
         {
             draft = owner.displayChoice;
@@ -91,11 +96,13 @@ internal sealed partial class Companion
             return control;
         }
 
+        /// <summary>Inclui uma instrução no seletor com o estilo do launcher ou do painel integrado.</summary>
         private void Line(string text, double size = 13)
         {
             Children.Add(overlay ? IntegratedWindow.Label(text, size) : DesktopUi.Text(text, size));
         }
 
+        /// <summary>Atualiza os destinos provisórios até que o usuário pressione Aplicar.</summary>
         private void Select(DisplayChoice choice)
         {
             draft = choice;
@@ -133,6 +140,7 @@ internal sealed partial class Companion
                     Children.Add(Choice(screen.Label, () => Select(draft with
                     {
                         GameId = screen.Id,
+                        // Se o jogo passar para a tela do painel, ofereça a antiga tela do jogo ao Aurora.
                         PanelId = panel?.Id == screen.Id ? game?.Id ?? "" : draft.PanelId
                     }), game == screen));
                 }
@@ -170,7 +178,7 @@ internal sealed partial class Companion
                 return false;
             if (draft.Dual)
             {
-                // A hotplug can invalidate the selection between rendering and the click.
+                // Um monitor pode ter sido desconectado entre o desenho da lista e o clique.
                 var screens = AuroraDisplays.All();
                 var current = AuroraDisplays.ForWindow(owner.integratedGame, screens);
                 var (game, panel) = AuroraDisplays.Resolve(screens, draft, current);

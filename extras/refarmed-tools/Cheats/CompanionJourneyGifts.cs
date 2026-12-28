@@ -22,6 +22,7 @@ internal sealed partial class Companion
     /// <summary>Pesquisa variantes com reação catalogada e apresenta os resultados em páginas.</summary>
     private void ItemSearch(StackPanel body)
     {
+        // Agrupe as ocorrências de cada produto pelo ID para distinguir variantes com nomes semelhantes.
         var options=People.SelectMany(p=>Gifts(p.Name)).DistinctBy(g=>g.Id).OrderBy(g=>g.Name).ToArray();
         var list=new StackPanel();
         int page=0;
@@ -59,11 +60,13 @@ internal sealed partial class Companion
             Note(body,giftFor+" · "+reactions[g.Reaction]);
             if(snapshot!=null && GiftNotice(giftFor,g.Reaction,snapshot) is {Length:>0} notice) Note(body,notice);
             Link(body,"‹ Voltar à ficha",()=>JourneyPage("Ficha"));
+            // O ovo de evento da Popuri (0x125) é apenas consultável. A sessão repete essa restrição no envio.
             if(g.Id>0 && g.Id!=0x125 && snapshot!=null && profile?.CanGiveJourneyGifts==true)
                 Link(body,"Cheat opcional · preparar 1 unidade",()=>PreviewRound([new(giftFor,g,"Individual","")]));
         }
         Link(body,"Buscar outro item",()=>JourneyPage("Itens"));
         var people=People.Select(p=>(p.Name,Item:Gifts(p.Name).FirstOrDefault(g=>g.Id==selectedGift)));
+        // Ausência de reação documentada não significa neutralidade. Liste apenas as pessoas com uma ficha para este item.
         foreach(var group in people.Where(x=>x.Item!=null).GroupBy(x=>x.Item!.Reaction).OrderBy(g=>g.Key))
         {
             Note(body,reactions[group.Key],17);
@@ -88,6 +91,7 @@ internal sealed partial class Companion
         if(!s.InventoryComplete) Note(body,"Estoque parcial. Confira os armários e a geladeira antes de obter novos itens.");
         if(plan.Gifts.Count==0) { Note(body,"Não há entregas pendentes em locais acessíveis agora. Confira as fichas e a agenda.");return; }
         Note(body,"Cada unidade fica reservada uma vez nesta lista. A reserva não altera o inventário.");
+        // Limite a prévia aos espaços livres. Itens já reservados na mochila ou no depósito não precisam ser criados.
         var missing=plan.Gifts.Where(g=>g.From is "Obter" or "Conferir estoque").Take(s.FreeSlots).ToArray();
         if (missing.Length>0 && profile?.CanGiveJourneyGifts==true)
             Link(body,$"Cheat opcional · prévia para {missing.Length} vaga(s)",()=>PreviewRound(missing));
@@ -103,6 +107,7 @@ internal sealed partial class Companion
                 Link(row,"Marcar entrega",()=>
                 {
                     if (journal is not { } h || snapshot==null) return;
+                    // A entrega é diária por destinatário e independe do produto ou de como foi obtido.
                     var key=DayKey(h,"gift/"+p.Person);
                     if (!h.IsDone(key)) h.Toggle(key,"Presente · "+p.Person);
                     Replan(true);
@@ -124,6 +129,8 @@ internal sealed partial class Companion
     private void ConfirmRound(StackPanel body)
     {
         Link(body,"‹ Voltar aos presentes",()=>{batchPreview=null;JourneyPage("Presentes");});
+        // Uma escolha individual não depende das recomendações do planejador. Toda prévia,
+        // inclusive individual, exige conferir a mochila, as vagas e o histórico de restauração.
         if(batchPreview is not { } batch || snapshot==null || batch.Preview.BagToken!=snapshot.BagToken ||
             batch.Items.Any(i=>i.From!="Individual" && (GiftAtCap(i.Person,snapshot) ||
                 snapshot.Facts.GetValueOrDefault("gifted:"+i.Person))) ||
@@ -142,6 +149,8 @@ internal sealed partial class Companion
         }
         Link(body,"Confirmar inclusão",()=>RunIntegrated(()=>
         {
+            // A leitura periódica pode invalidar a proposta após desenhar o botão. Confira a prévia
+            // vigente e consuma-a antes de enviar para impedir uma segunda confirmação.
             if (game is not { } target || batchPreview is not {} current || current!=batch ||
                 pendingLive!=null || current.Restore!=target.JourneyRestores) return;
             batchPreview=null;
@@ -151,8 +160,8 @@ internal sealed partial class Companion
             SubmitLive(target,command,"Presentes",()=>
             {
                 var after=target.ReadJourney();
-                // Uma confirmação tardia pode chegar após uma restauração. Confira também cada destino no
-                // novo inventário.
+                // Uma restauração pode ocorrer enquanto se aguarda a resposta. Valide o número
+                // de vagas e o aumento de cada produto, contando presentes repetidos no lote.
                 if (after==null || target.JourneyRestores!=batch.Restore ||
                     after.FreeSlots!=batch.Preview.FreeSlots-ids.Length ||
                     ids.GroupBy(i=>i).Any(g=>after.Bag.GetValueOrDefault(g.Key)!=batch.Preview.Bag.GetValueOrDefault(g.Key)+g.Count()))

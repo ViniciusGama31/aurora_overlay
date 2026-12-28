@@ -35,6 +35,8 @@ internal static class OverlayChecks
         Require(!VillagerOverlay.Present(actor, 3, 0x12345678), "Ator alternativo ausente");
         actor[31] = 0x18;
         Require(VillagerOverlay.Present(actor, 3, 0x12345678), "Ator alternativo presente");
+        // A loja e a residência ocupam áreas distintas no mesmo mapa. A próxima visita pública pode
+        // ocorrer mais tarde.
         BinaryPrimitives.WriteUInt32LittleEndian(actor.AsSpan(44), 0x001F0013);
         Require(VillagerLocations.Assigned(actor, 3, 1, 660, 0) is { Access: VillagerAccess.Restricted, Place: "Supermercado · residência" },
             "Karen na residência privada às 11h");
@@ -55,6 +57,8 @@ internal static class OverlayChecks
             "Rotina alternativa com chuva e separação entre residência e loja");
         BinaryPrimitives.WriteUInt32LittleEndian(actor.AsSpan(44), 0x001F000B);
         Require(VillagerLocations.Assigned(actor, 3, 1, 660, 0) is null, "Par mapa/área inconsistente não é interpretado");
+        // Repita a regressão de Karen com cada ID para impedir que uma exceção por nome esconda o erro
+        // de área.
         foreach (var person in VillagerOverlay.People)
         {
             Array.Clear(actor);
@@ -70,7 +74,7 @@ internal static class OverlayChecks
         byte[] field = new byte[OutdoorWatering.FieldSize];
         byte[] items = new byte[FarmOverlay.ItemSize * FarmOverlay.ItemCount];
         byte[] growth = new byte[FarmOverlay.GrowthSize * FarmOverlay.GrowthCount];
-        const int seed = 0x24; // Cucumber regrows and matures at 3. Turnips mature at 2.
+        const int seed = 0x24; // O pepino rebrota e amadurece no estágio 3. O nabo amadurece no estágio 2.
         items[seed * FarmOverlay.ItemSize] = 0x40;
         growth[2] = 3;
         // Coordenadas assimétricas tornam visível uma eventual inversão de linha e coluna na leitura do
@@ -83,6 +87,7 @@ internal static class OverlayChecks
         Require(initial.ToWater == 1 && initial.ToHarvest == 1 &&
             initial.Tiles[first].HasFlag(FarmTile.Dry) && initial.Tiles[second] == FarmTile.Ready &&
             initial.Tiles[900] == FarmTile.Empty, "Coordenadas assimétricas, rega, colheita e objeto");
+        // A mesma grade simula o instante depois da rega e da colheita de uma cultura que volta a crescer.
         Seed(first, seed, 0x16B, 2);
         Seed(second, seed, 0x16A, 1);
         var regrowth = FarmOverlay.Decode(field, items, growth, false);
@@ -93,6 +98,7 @@ internal static class OverlayChecks
         Require(FarmOverlay.Decode(field, items, growth, false).ToHarvest == 0, "Índice de crescimento inválido");
         Console.WriteLine("Overlay: busca, rotinas, presença, rega, colheita e orientação lógica verificadas.");
 
+        // Monte uma célula diretamente no formato de origem, sem reutilizar o decodificador sob teste.
         void Seed(int index, ushort id, ushort ground, byte stage)
         {
             var tile = field.AsSpan(index * OutdoorWatering.TileSize, OutdoorWatering.TileSize);
@@ -102,6 +108,7 @@ internal static class OverlayChecks
         }
     }
 
+    /// <summary>Propaga o cenário que falhou, incluindo o nome do aldeão nos testes parametrizados.</summary>
     private static void Require(bool condition, string context)
     {
         if (!condition)

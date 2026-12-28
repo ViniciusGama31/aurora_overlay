@@ -11,7 +11,25 @@ namespace Refarmed.Tools.Cheats;
 /// Máscara de efeitos ativos. Cada bit habilita um grupo independente de atualizações por quadro.
 /// </summary>
 [Flags]
-internal enum Effect { None = 0, Stamina = 1, Clock = 2, Materials = 4, Tools = 8, Bag = 16, Weather = 32, Water = 64 }
+internal enum Effect
+{
+    /// <summary>Nenhum efeito contínuo ativo.</summary>
+    None = 0,
+    /// <summary>Recupera a energia até o máximo válido do jogador e zera a fadiga.</summary>
+    Stamina = 1,
+    /// <summary>Mantém o minuto capturado ou escolhido enquanto a data permitir.</summary>
+    Clock = 2,
+    /// <summary>Mantém a quantidade configurada nos recursos acompanhados.</summary>
+    Materials = 4,
+    /// <summary>Eleva a experiência das cinco ferramentas acompanhadas.</summary>
+    Tools = 8,
+    /// <summary>Mantém o nível de mochila que oferece oito espaços.</summary>
+    Bag = 16,
+    /// <summary>Substitui apenas as previsões de tempestade selecionadas.</summary>
+    Weather = 32,
+    /// <summary>Repõe a carga dos regadores ainda presentes nos espaços verificados.</summary>
+    Water = 64
+}
 
 /// <summary>
 /// Sessão de uma instância validada do ReFarmed. Separa consultas, edições em pausa e comandos enviados ao
@@ -29,8 +47,12 @@ internal sealed partial class GameSession : IDisposable
     private readonly Process process;
     private readonly SafeProcessHandle handle;
     private readonly PortProfile profile;
+    // Os símbolos do port são relativos à imagem do executável. Os campos do diário e da cena
+    // usam a base da RAM do jogo. Trocar as duas bases pode produzir valores plausíveis e incorretos.
     private readonly nint image;
     private readonly nint ram;
+    // O buffer de escalares pertence a esta sessão e é reutilizado a cada consulta.
+    // As leituras precisam permanecer serializadas, mesmo se a UI passar a trabalhar em paralelo.
     private readonly byte[] readBuffer = new byte[8];
     private (uint Year, uint Season, uint Day, uint Minute)? clock;
     private ulong? observedFrame;
@@ -40,21 +62,37 @@ internal sealed partial class GameSession : IDisposable
     private bool restoreMine;
     private Effect effects;
     private EffectSettings effectSettings = new();
+    /// <summary>Janela principal da sessão. No diagnóstico por processo este valor é zero.</summary>
     internal nint Window { get; }
+    /// <summary>Vincula a sessão ao processo que também deve responder pela conexão Vulkan.</summary>
     internal int ProcessId => process.Id;
+    /// <summary>Indica abertura com acesso limitado à consulta, sem permissões de escrita.</summary>
     internal bool ReadOnly { get; }
+    /// <summary>Opções capturadas na conexão, usadas para interpretar estruturas dependentes do launcher.</summary>
     internal PortOptions Options { get; }
+    /// <summary>Permite retirar a sessão do ciclo de atualização assim que o processo encerrar.</summary>
     internal bool Alive => !process.HasExited;
+    /// <summary>Informa se o perfil reconhece a disposição dos dados externos e detecta recargas.</summary>
     internal bool SupportsFarmOverlay => profile.CanUseFarmOverlay;
+    /// <summary>Visibilidade do painel nativo. A pausa efetiva é verificada por F7Paused.</summary>
     internal bool F7Open => Host("_ZL5open_", 1) != 0;
+    /// <summary>O F7 visível só permite edição quando o port também confirma a pausa e não pede avanço.</summary>
     internal bool F7Paused => F7Open && Host("_ZL6pause_", 1) != 0 && Host("want") == uint.MaxValue;
+    /// <summary>Permite ao painel avisar sobre gravação em andamento e bloquear comandos incompatíveis.</summary>
     internal bool Recording => ReadAt(image + profile["rec_file"], 8) != 0;
+    /// <summary>Contador de quadros usado para detectar leituras cruzadas e retrocessos da partida.</summary>
     internal ulong Frame => ReadAt(image + profile["g_frame"], 8);
+    /// <summary>Informa se o segundo jogador está habilitado na instância atual.</summary>
     internal bool LocalCoop => Host("g_p2_enabled") != 0;
+    /// <summary>Detecta a reprodução de comandos configurada pelo port para suspender edições.</summary>
     internal bool Replay => ReadAt(image + profile["g_cfg"] + profile.Definition.InputScriptOffset, 1) != 0;
+    /// <summary>Distingue a demonstração do título de uma partida controlada pelo jogador.</summary>
     internal bool Demo => (Read(GlobalFlags, 4) & DemoFlags) != 0;
+    /// <summary>O valor zero indica ausência de função online, condição necessária para editar.</summary>
     internal uint OnlineRole => Host("role");
+    /// <summary>Configuração temporária dos minérios de inverno aplicada nesta visita.</summary>
     internal MineSettings? ActiveMine => activeMine;
+    /// <summary>Parâmetros do jogador. Trocar o minuto escolhido exige recalcular a referência do relógio.</summary>
     internal EffectSettings Settings
     {
         get => effectSettings;
@@ -65,6 +103,7 @@ internal sealed partial class GameSession : IDisposable
             effectSettings = value;
         }
     }
+    /// <summary>Ligar ou desligar o efeito de relógio descarta o horário usado como referência.</summary>
     internal Effect Effects
     {
         get => effects;
@@ -196,14 +235,18 @@ internal sealed partial class GameSession : IDisposable
         Read(0x12DDE8, 4) != 0x10 && Host("want") == uint.MaxValue &&
         Host("g_machine") == 0 && Host("g_view2_run") == 0 && Host("exchanged") == 0;
 
+    /// <summary>Combina compatibilidade, cena carregada e condições de jogo para as leituras do HUD.</summary>
     internal bool OverlayPlayable() => SupportsFarmOverlay && Unavailable() is null && FarmLoaded() && Playable();
 
     /// <summary>Separa a presença comprovada na cena da posição atribuída e da previsão da rotina.</summary>
     internal sealed record VillagerReading(int Minute, string? Place, bool Observed,
         VillagerAccess Access = VillagerAccess.Unknown, string Detail = "", bool Assigned = false, string? NextPublic = null)
     {
+        /// <summary>Informa se a localização foi observada, atribuída pelo port ou inferida da rotina.</summary>
         internal string Source => Observed ? "Observado agora" : Assigned ? "Local atribuído pelo jogo" : "Previsto pela rotina";
+        /// <summary>Reutiliza a classificação de acesso do domínio no texto compacto do HUD.</summary>
         internal string AccessLabel => new VillagerLocation(Place ?? "", Access, Detail).AccessLabel;
+        /// <summary>Expande a localização com procedência, restrições e próxima oportunidade pública conhecida.</summary>
         internal string Tooltip => $"{Place ?? "Local desconhecido"}\n{Source} · {AccessLabel}\n{Detail}" +
             (NextPublic is null ? "" : $"\n{NextPublic}");
     }
@@ -307,6 +350,7 @@ internal sealed partial class GameSession : IDisposable
             ? (int)(pointer - 0x80000000u) : null;
     }
 
+    /// <summary>Consulta a regra do campo antes de oferecer sua edição ao jogador.</summary>
     internal bool Available(Field field) => BlockReason(field) is null;
 
     /// <summary>
@@ -350,6 +394,8 @@ internal sealed partial class GameSession : IDisposable
         if (conflict != Effect.None && !disableConflict)
             throw new InvalidOperationException("Desligue o efeito conflitante para aplicar.");
         var entries = new List<LiveEntry>();
+        // Cada valor consultado na preparação também vira uma condição do lote. Um item usado
+        // entre o clique e a aplicação deve invalidar o pedido, mesmo se a área continuar igual.
         uint ReadGuard(int address, int width)
         {
             byte[] data = ReadBytes(ram + address, width);
@@ -361,17 +407,21 @@ internal sealed partial class GameSession : IDisposable
             AddPlayableGuards(ReadGuard);
         if (field.Address == Catalog.Weather)
         {
-            // A queued choice belongs to one date. Never carry it across the overnight roll.
+            // A previsão escolhida vale apenas para o dia observado. Inclua a data e o clima atual
+            // nas comparações para impedir a aplicação após a virada.
             ReadGuard(Catalog.Year, 4);
             ReadGuard(Catalog.Day, 2);
             ReadGuard(Catalog.Weather - 2, 2);
         }
         var writes = GameFields.Prepare(field, value, ReadGuard);
         var batch = CompleteLive(identity, entries, writes);
+        // Desligue o efeito só depois que o lote puder ser construído. O próximo Tick não deve
+        // repor o valor anterior enquanto o comando aguarda a camada.
         Effects &= ~conflict;
         return batch;
     }
 
+    /// <summary>Restringe a rega ao campo externo em uma partida ativa e fora do inverno.</summary>
     internal string? WateringBlockReason() =>
         ReadOnly || F7Open || Recording || !OverlayPlayable() || !OutdoorWatering.InOutdoorFarm(Read) ||
         Read(Catalog.Season, 2) == 3 ? "Use a rega na fazenda, durante uma partida ativa e fora do inverno." : null;
@@ -385,6 +435,8 @@ internal sealed partial class GameSession : IDisposable
         if (WateringBlockReason() is { } reason)
             throw new InvalidOperationException(reason);
         byte[] data = ReadBytes(ram + OutdoorWatering.FieldAddress, OutdoorWatering.FieldSize);
+        // A prévia depende do desenho inteiro do terreno. Valide inclusive os canteiros que
+        // ficaram fora das substituições, pois podem ter mudado desde a amostra.
         var entries = new List<LiveEntry> { new(OutdoorWatering.FieldAddress, data) };
         foreach (int address in new[] { Catalog.Year, Catalog.Day, Catalog.Season, 0xA0466 })
             entries.Add(new(address, ReadBytes(ram + address, 2)));
@@ -440,7 +492,8 @@ internal sealed partial class GameSession : IDisposable
             entries.Add(new(write.Address, ReadBytes(ram + write.Address, write.Bytes.Length), write.Bytes));
         if (identity != LiveIdentity() || F7Open || Recording)
             throw new InvalidOperationException("A partida mudou durante a preparação.");
-        // Comparisons collected during preparation cover all read-dependent values.
+        // As condições de leitura preservam as premissas do cálculo. As substituições também
+        // levam o valor anterior do destino para detectar conflitos antes de gravar.
         return new(identity.Serial, identity.Area, identity.Overlay, entries);
     }
 
@@ -449,6 +502,7 @@ internal sealed partial class GameSession : IDisposable
         ? "Esta build não tem um indicador de carregamento validado para efeitos contínuos."
         : Unavailable() ?? (!F7Paused ? "Abra o painel com a partida pausada pelo F7." : null);
 
+    /// <summary>No painel clássico, exige pausa ao ligar e permite desligar sem revalidar a cena.</summary>
     internal void SetEffect(Effect effect, bool enabled)
     {
         ObserveTimeline(Frame);
@@ -457,6 +511,7 @@ internal sealed partial class GameSession : IDisposable
         Effects = enabled ? Effects | effect : Effects & ~effect;
     }
 
+    /// <summary>Consulta a sessão de mineração antes de aceitar mudanças que contrariem uma grade em uso.</summary>
     internal Func<bool>? WinterExactLocksLoot { get; set; }
 
     /// <summary>Combina a disponibilidade da mina de inverno com o bloqueio exclusivo do mapa exato.</summary>
@@ -464,12 +519,15 @@ internal sealed partial class GameSession : IDisposable
         ? "A grade exata está ativa neste andar. Desligue o mapa exato e saia do andar para ajustar os minérios extras."
         : ContinuousBlockReason() ?? BlockReason(field);
 
+    /// <summary>Andar disponível para o HUD passivo, oculto durante a pausa nativa.</summary>
     internal int? MineHudFloor() => SceneCheats.CurrentMineFloor(Read) is int floor && !F7Open &&
         Unavailable() is null && Playable() ? floor : null;
 
+    /// <summary>Permite consultar o andar também pelo painel pausado, excluindo partidas cooperativas.</summary>
     internal int? MineExactFloor() => InMappedMine() && !LocalCoop && Unavailable() is null && Playable()
         ? SceneCheats.CurrentMineFloor(Read) : null;
 
+    /// <summary>Confere se a tabela de inverno ainda corresponde à distribuição esperada para o mapa exato.</summary>
     internal bool WinterLootIsOriginal() => SceneCheats.OriginalMineTable(ReadMineTable());
 
     /// <summary>
@@ -488,17 +546,24 @@ internal sealed partial class GameSession : IDisposable
             ushort weight = BinaryPrimitives.ReadUInt16LittleEndian(table.AsSpan(i * sizeof(ushort)));
             if (weight > 100)
                 return false;
+            // Na mina de inverno, as entradas consomem o saldo na ordem da tabela. A última faixa
+            // útil termina em 100, mesmo se ainda houver pesos depois dela.
             weights[i] = winter ? (ushort)Math.Min(weight, 100 - sum) : weight;
             sum += weights[i];
         }
         return sum == 100;
     }
 
+    /// <summary>Confirma a cena da cachoeira antes de interpretar pesos e achados dessa mina.</summary>
     internal bool InWaterfallMine() => SceneCheats.InWaterfallMine(Read);
+    /// <summary>Confirma a cena de inverno para delimitar a validade da distribuição temporária.</summary>
     internal bool InWinterMine() => SceneCheats.InWinterMine(Read);
+    /// <summary>Restringe a visita às duas minas reconhecidas pelo minimapa.</summary>
     internal bool InMappedMine() => InWaterfallMine() || InWinterMine();
+    /// <summary>Contador do port para operações com estados. Ausência de suporte é distinta do valor zero.</summary>
     internal uint? SaveStateSerial => profile.CanTrackStateLoads ? Host("savestate_serial") : null;
 
+    /// <summary>Verifica se todos os trechos validados no arquivo continuam presentes no módulo em execução.</summary>
     internal bool MineCodeMatchesLoadedImage() => profile.MineCodeCandidates.Count > 0 &&
         profile.MineCodeCandidates.Values.All(candidate =>
             ReadBytes(image + candidate.Offset, candidate.Bytes.Length).AsSpan().SequenceEqual(candidate.Bytes));
@@ -529,7 +594,8 @@ internal sealed partial class GameSession : IDisposable
             first = Math.Min(first, offset);
             last = Math.Max(last, offset);
         }
-        // Real mine quads are nearby. A large span indicates a transient or incompatible scene.
+        // Os quadriláteros de um andar ficam próximos. Uma extensão excessiva sugere cena
+        // incompatível ou em transição.
         if (first > last || last - first > 128 * 1024)
             return null;
         byte[] headers = ReadBytes(ram + first, last - first + sizeof(uint));
@@ -648,7 +714,9 @@ internal sealed partial class GameSession : IDisposable
     /// <summary>Data, clima de hoje e previsão de amanhã na mesma linha temporal da partida.</summary>
     internal readonly record struct Forecast(uint YearSeason, uint Day, uint Today, uint Tomorrow, long Timeline)
     {
+        /// <summary>Combina os dois períodos na ficha para evitar confundir o clima atual com a previsão.</summary>
         internal string Summary => $"Hoje · {Describe(Today)}   Amanhã · {Describe(Tomorrow)}";
+        /// <summary>Traduz o código de clima e sinaliza dados desconhecidos sem pressupor tempo ensolarado.</summary>
         internal static string Describe(uint value) => value switch
         {
             0=>"Sol", 1=>"Chuva", 2=>"Neve", 3=>"Furacão", 4=>"Nevasca", _=>"Indisponível"
@@ -709,6 +777,7 @@ internal sealed partial class GameSession : IDisposable
         return (batch,()=>ConfirmForecast(before with { Tomorrow=original },value));
     }
 
+    /// <summary>Restringe o conflito aos efeitos realmente ligados para o campo solicitado.</summary>
     internal Effect ConflictingEffect(Field field) => Effects & EffectSettings.Conflict(field);
 
     /// <summary>Aplica o campo durante a pausa e respeita a escolha de desligar um efeito conflitante.</summary>
@@ -737,6 +806,7 @@ internal sealed partial class GameSession : IDisposable
         {
             foreach (var write in writes)
             {
+                // Inclua a tentativa atual na recuperação, pois uma falha pode ocorrer após escrita parcial.
                 attempted++;
                 WriteRam(write.Address, write.Bytes);
                 if (verify && !ReadBytes(ram + write.Address, write.Bytes.Length).AsSpan().SequenceEqual(write.Bytes))
@@ -813,7 +883,7 @@ internal sealed partial class GameSession : IDisposable
         if (clock is { } target)
         {
             bool sameDay = target.Year == year && target.Season == season && target.Day == day;
-            // 06:00 starts a new farm day. Reapplying 05:59 after that transition would repeatedly advance the date.
+            // O dia começa às 06:00. Forçar 05:59 depois dessa virada avançaria a data repetidamente.
             if (!sameDay && target.Minute == 359 && Settings.ClockMinute == 359)
             {
                 Effects &= ~Effect.Clock;
@@ -848,8 +918,8 @@ internal sealed partial class GameSession : IDisposable
             lastForecast=null;
         observedFrame = frame;
         stateSerial = serial;
-        // Loading a diary starts on the title screen. The shared card overlay also
-        // handles in-game saves, which should preserve the user's active effects.
+        // O carregamento do diário passa pelo título. Abrir a tela de cartão para salvar durante
+        // a partida usa o mesmo módulo e, por si só, deve preservar os efeitos ativos.
         if (loaded || ((Effects != Effect.None || activeMine is not null) && (Read(0xB7E20, 4) == 12 || Demo)))
         {
             Effects = Effect.None;
@@ -870,6 +940,7 @@ internal sealed partial class GameSession : IDisposable
         (previousFrame.HasValue && frame < previousFrame.Value) ||
         (serial.HasValue && serial != previousSerial && result == SaveStateLoaded);
 
+    /// <summary>Lê de uma vez a tabela de pesos de inverno usada na comparação e na restauração.</summary>
     private byte[] ReadMineTable() => ReadBytes(ram + SceneCheats.MineWeights, SceneCheats.MineTableSize);
 
     /// <summary>
@@ -929,7 +1000,9 @@ internal sealed partial class GameSession : IDisposable
             WriteAt(address, [(byte)value, (byte)(value >> 8)]);
     }
 
+    /// <summary>Lê um símbolo do executável resolvido pelo perfil da instalação atual.</summary>
     private uint Host(string symbol, int width = 4) => (uint)ReadAt(image + profile[symbol], width);
+    /// <summary>Lê um campo relativo à RAM lógica do jogo, com largura em bytes.</summary>
     internal uint Read(int address, int length) => (uint)ReadAt(ram + address, length);
 
     /// <summary>
@@ -966,6 +1039,7 @@ internal sealed partial class GameSession : IDisposable
         WriteAt(ram + address, bytes);
     }
 
+    /// <summary>Exige transferência completa. Em uma sessão de consulta o Windows só concede acesso de leitura.</summary>
     private void WriteAt(nint address, byte[] bytes)
     {
         if (!WriteProcessMemory(handle, address, bytes, (nuint)bytes.Length, out nuint written) || written != (nuint)bytes.Length)
@@ -995,12 +1069,15 @@ internal sealed partial class GameSession : IDisposable
         }
     }
 
+    /// <summary>Abre o identificador descartável com os direitos definidos pelo modo da sessão.</summary>
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern SafeProcessHandle OpenProcess(int access, bool inherit, int processId);
 
+    /// <summary>Devolve a quantidade lida para que a sessão recuse blocos incompletos.</summary>
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool ReadProcessMemory(SafeProcessHandle process, nint address, [Out] byte[] bytes, nuint size, out nuint read);
 
+    /// <summary>Informa a quantidade efetivamente transferida para detectar escritas parciais do lote.</summary>
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool WriteProcessMemory(SafeProcessHandle process, nint address, byte[] bytes, nuint size, out nuint written);
 }

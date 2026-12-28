@@ -1,6 +1,6 @@
 # Testes e limites de validação
 
-[Projeto](../README.md) · [Arquitetura](arquitetura.md) · [Preparar o ambiente](../CONTRIBUTING.md)
+[Projeto](../README.md) · [Arquitetura](arquitetura.md) · [Testes por funcionalidade](guia-do-codigo.md#navegação-por-tarefa) · [Preparar o ambiente](../CONTRIBUTING.md)
 
 ## Caminho reproduzível sem o jogo
 

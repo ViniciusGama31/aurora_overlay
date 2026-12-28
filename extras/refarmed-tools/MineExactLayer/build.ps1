@@ -1,3 +1,15 @@
+<#
+.SYNOPSIS
+Compila a camada Vulkan do Aurora para Windows x64.
+.PARAMETER OutputDirectory
+Pasta que receberá a DLL e o manifesto com referência relativa ao módulo.
+.PARAMETER Compiler
+Caminho para o Clang com suporte a MinGW. Se omitido, procura no PATH.
+.PARAMETER VulkanHeaders
+Pasta que contém vulkan/vk_layer.h. Na ausência da opção, usa VULKAN_SDK ou a árvore do compilador.
+.EXAMPLE
+./extras/refarmed-tools/MineExactLayer/build.ps1 -OutputDirectory ./build/refarmed-tools/camada
+#>
 # Compila somente a camada Vulkan x64 e coloca o manifesto junto da DLL. O executável do jogo é independente.
 [CmdletBinding()]
 param(
@@ -40,6 +52,8 @@ $source = @(
     (Join-Path $PSScriptRoot 'layer.def')
 )
 # A DLL declara o próprio ponto de entrada. O arquivo .def expõe a negociação esperada pelo carregador Vulkan.
+# O ponto de entrada mínimo em layer.c substitui a inicialização padrão. Se a camada passar
+# a depender de inicializadores do runtime C, revise também a opção -nostartfiles.
 $compileFlags = @(
     '--target=x86_64-w64-windows-gnu', '-std=c17', '-O2', '-Wall', '-Wextra', '-Werror',
     '-shared', '-nostartfiles', '-Wl,--entry,DllMainCRTStartup', '-s'

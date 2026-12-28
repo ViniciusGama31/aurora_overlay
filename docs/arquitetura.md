@@ -1,6 +1,6 @@
 # Por dentro do Aurora
 
-[Projeto](../README.md) · [Compilar](../CONTRIBUTING.md) · [Testes](testes.md)
+[Projeto](../README.md) · [Guia do código](guia-do-codigo.md) · [Contratos de dados](contratos.md) · [Compilar](../CONTRIBUTING.md) · [Testes](testes.md)
 
 O projeto tem dois executáveis WPF. O launcher acompanha uma instância do ReFarmed enquanto a partida está aberta. O editor trabalha com uma imagem de cartão selecionada pelo usuário. Esses dois caminhos compartilham o catálogo, mas têm permissões, validações e ciclos de gravação distintos.
 

@@ -11,6 +11,7 @@ internal static partial class JourneyBook
     internal static bool MatchesItem(JourneyGift gift, string query)
     {
         if (string.IsNullOrWhiteSpace(query)) return true;
+        // As mesmas regras aceitam variações de acentos, caixa, espaços e pontuação nos dois idiomas.
         const CompareOptions options = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace | CompareOptions.IgnoreSymbols;
         var term = query.Trim();
         return SearchCulture.IndexOf(gift.Name, term, options) >= 0 ||
@@ -41,6 +42,7 @@ internal static partial class JourneyBook
         0x4D => "sweet potato",
         0x4E => "spinach",
         0x4F => "green pepper",
+        // O mesmo ID pode reunir grafias em vários idiomas, como Moon Drop Flower e Flor da Lua.
         0x51 => "moon drop flower flor da lua",
         0x52 => "pink cat flower",
         0x53 => "blue magic red flower",

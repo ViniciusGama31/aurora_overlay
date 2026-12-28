@@ -8,6 +8,7 @@
     <ApplicationManifest>../Desktop/dpi.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Os arquivos de fonte e os textos das licenças precisam acompanhar o executável publicado. -->
     <None Update="Fonts/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <ProjectReference Include="../Desktop/Desktop.csproj" />
     <!-- Perfis validados acompanham a aplicação mesmo sem acesso à rede. -->

@@ -21,6 +21,7 @@ internal sealed partial class Companion
     private AgricultureBed? plantingMove;
     private string plantingMessage = "";
 
+    // A posição de cada descrição acompanha AgricultureStrategy e o vetor Names usado na comparação.
     private static readonly string[] PlantingNotes =
     [
         "Maior lucro entre os espaços encontrados, para uma semeadura por lote e o saldo livre.",
@@ -38,6 +39,8 @@ internal sealed partial class Companion
     {
         var session = IntegratedGameSession();
         if (session == null || !session.SupportsFarmOverlay) return null;
+        // O tempo da partida continua correndo durante as duas leituras. Uma nova tentativa cobre
+        // o caso em que a virada de minuto ocorre entre o levantamento e o orçamento.
         for (int attempt = 0; attempt < 2; attempt++)
         {
             if (session.SaveStateSerial is not uint serial) return null;
@@ -52,6 +55,7 @@ internal sealed partial class Companion
             if (session.SaveStateSerial != serial || !OutdoorWatering.InOutdoorFarm(session.Read)) continue;
             var seeds = Crops.ToDictionary(c => c.Seed, c => sample.Values.GetValueOrDefault($"tool-id:{c.Seed}"));
             var available = field.Tiles.Select(tile => tile.Cover == GroundCover.Free).ToArray();
+            // Sem vínculo para esta fazenda e data, o plano continua simulável, mas não gera tarefas.
             var linked = journal?.FarmToken == sample.FarmToken && journal.Date == date ? journal : null;
             return new(linked?.Id ?? "", sample.FarmToken, date, sample.Money, sample.Options.HardMode,
                 sample.Options.CropWalk, sample.Values.GetValueOrDefault("tool:watering-can"), available,
@@ -68,11 +72,14 @@ internal sealed partial class Companion
         var people = JourneyBook.People.Where(p => sample.Affection.GetValueOrDefault(p.Name) <
             (JourneyHistory.Candidates.Contains(p.Name) ? 65535 : 255)).ToArray();
         if (people.Length == 0) people = JourneyBook.People.ToArray();
+        // Pondere as duas melhores reações por 2 e 1. O resultado orienta a escolha da cultura,
+        // sem tentar calcular quantos pontos de afeto o presente concederá.
         var gifts = people.SelectMany(p => JourneyBook.Gifts(p.Name)).Where(g => g.Reaction <= 1)
             .GroupBy(g => g.Id).ToDictionary(g => g.Key, g => g.Sum(x => x.Reaction == 0 ? 2 : 1));
         return Crops.ToDictionary(c => c.Seed, c => gifts.GetValueOrDefault(c.Produce));
     }
 
+    /// <summary>Formata a quantidade de canteiros nas comparações de estratégias, com concordância no singular.</summary>
     private static string BedCount(int count) => count == 1 ? "1 canteiro" : $"{count} canteiros";
 
     /// <summary>
@@ -92,6 +99,8 @@ internal sealed partial class Companion
                 Link(body, "Atualizar terreno", () => ShowAgriculture(body));
                 return;
             }
+            // Trocar de estação ou partida inicia outro histórico de edição. Dentro da mesma
+            // estação, uma mudança de recursos apenas invalida a operação de mover em andamento.
             if (!SameSeason(plantingInput, input) || plantingEditor == null)
             {
                 plantingSaved = input.Linked ? AgriculturePlanner.Load(input) : null;
@@ -119,6 +128,7 @@ internal sealed partial class Companion
         }
     }
 
+    /// <summary>Classifica as falhas esperadas de validação, leitura da partida e armazenamento do rascunho.</summary>
     private static bool PlantingError(Exception e) =>
         e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or
             ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception;
@@ -142,6 +152,7 @@ internal sealed partial class Companion
         if (latest == null || !StillCurrent(input, latest))
             throw new InvalidOperationException("A partida mudou. Atualize o terreno antes de continuar.");
         plantingSaved = AgriculturePlanner.Save(latest, plantingEditor!.Layout, apply, withdraw);
+        // A Jornada só precisa recalcular as tarefas quando as previsões são publicadas ou retiradas.
         if (apply || withdraw) Replan();
         plantingMessage = apply ? "Tarefas previstas incluídas na Jornada. A lavoura do jogo não foi alterada." :
             withdraw ? "Previsões retiradas da Jornada. O rascunho continua salvo." : "Rascunho salvo para esta estação.";
@@ -181,6 +192,8 @@ internal sealed partial class Companion
             Link(body, "Voltar ao rascunho sem escolher", () => Act(() => plantingCompare = false));
             Note(body, "Comparar • estimativas até o dia 30", 17);
             Note(body, $"Até {BedCount(layout.MaxBeds)} · {layout.CashReserve:N0} G protegidos. Escolher só muda o rascunho.");
+            // Avalie as alternativas sobre o mesmo plano de origem. Somente o clique em uma delas
+            // registra uma substituição no histórico de desfazer.
             foreach (AgricultureStrategy strategy in Enum.GetValues<AgricultureStrategy>())
             {
                 var option = Calculate(input, layout, strategy);
@@ -223,6 +236,7 @@ internal sealed partial class Companion
         Link(arrows, "↑", () => MoveCursor(-FarmOverlay.Columns)).IsEnabled = plantingCell >= FarmOverlay.Columns;
         Link(arrows, "↓", () => MoveCursor(FarmOverlay.Columns)).IsEnabled = plantingCell < AgriculturePlanner.Size - FarmOverlay.Columns;
         Link(arrows, "→", () => MoveCursor(1)).IsEnabled = plantingCell % FarmOverlay.Columns < FarmOverlay.Columns - 1;
+        // O primeiro clique guarda a origem. Adie a alteração até validar o canto escolhido no destino.
         if (plantingMove is { } moving)
         {
             Note(body, "Selecione o novo canto superior esquerdo.");
@@ -254,6 +268,7 @@ internal sealed partial class Companion
             Note(body, "Semente especial. Exige 100 vendas de cada uma das outras quatro culturas da estação ou um pacote em estoque.");
         Note(body, "Desenho do canteiro · clique para ligar ou desligar cada muda.");
         var pattern = Row(body, 3);
+        // Os nove bits representam as mudas de um lote de 3 × 3, em ordem de leitura.
         for (int bit = 0; bit < 9; bit++)
         {
             int flag = 1 << bit;
@@ -262,6 +277,7 @@ internal sealed partial class Companion
         }
         Link(body, selectedBed == null ? "Inserir neste canto" : "Redesenhar o canteiro escolhido", () => Act(() =>
         {
+            // Ao redesenhar, preserve a origem do lote mesmo se o jogador selecionou uma muda interna.
             int origin = selectedBed?.Origin ?? plantingCell;
             editor.Put(origin, plantingSeed, plantingMask, selectedBed);
             plantingCell = editor.Layout.Beds[^1].Cells().First();
@@ -332,6 +348,7 @@ internal sealed partial class Companion
         private static readonly Brush[] Colors =
             [Brushes.PaleGreen, Brushes.SandyBrown, Brushes.MediumSeaGreen, Brushes.Salmon, Brushes.MediumPurple];
 
+        /// <summary>Centraliza a ampliação de 13 × 8 na seleção e limita o recorte às bordas da área cultivável.</summary>
         internal PlanningMap(AgricultureInput input, AgricultureLayout layout, bool zoom, int selected, Action<int> choose)
         {
             this.input = input;
@@ -367,6 +384,8 @@ internal sealed partial class Companion
         protected override void OnRender(DrawingContext dc)
         {
             double w = ActualWidth / columns, h = ActualHeight / rows;
+            // Indexe os canteiros pelo número da célula na fazenda inteira. A ampliação só muda
+            // a faixa desenhada, por isso a seleção permanece na mesma posição ao alternar o zoom.
             var cells = new AgricultureBed?[AgriculturePlanner.Size];
             foreach (var bed in layout.Beds)
                 foreach (var cell in bed.Cells()) cells[cell] = bed;
@@ -381,6 +400,7 @@ internal sealed partial class Companion
                 int i = (row + top) * FarmOverlay.Columns + left + col;
                 var bed = cells[i];
                 var rect = new Rect(col * w + 0.5, row * h + 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1));
+                // O vermelho destaca conflitos entre o rascunho protegido e uma ocupação real do campo.
                 var fill = !input.Available[i] ? bed == null ? Brushes.DimGray : Brushes.Crimson :
                     bed != null ? Colors[(bed.Seed - 0x22) % 5] : passage.Contains(i) ? Brushes.SteelBlue : Brushes.Sienna;
                 dc.DrawRectangle(fill, bed?.Locked == true ? manual : null, rect);

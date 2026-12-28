@@ -52,6 +52,8 @@ internal sealed partial class Companion : Window
     private readonly Button import;
     private readonly Button copyDiagnosis;
     private readonly Button startWithOverlay;
+    // A inspeção pode durar mais que uma troca de pasta. O semáforo serializa o trabalho em disco,
+    // enquanto o token de cada pedido impede que uma resposta antiga substitua a seleção atual.
     private readonly SemaphoreSlim inspectionGate = new(1);
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(20) };
     private readonly ProfileStore profiles = new(Path.Combine(
@@ -68,6 +70,8 @@ internal sealed partial class Companion : Window
     private MineExactSession? exactMine;
     private bool mineHudEnabled;
     private bool mineMapRequested;
+    // A janela, o quadro e a geração do save delimitam a visita. Um retrocesso pode levar
+    // a outro terreno mesmo quando o número do andar continua igual.
     private nint mineMapTarget;
     private ulong? mineMapFrame;
     private uint? mineMapSaveSerial;
@@ -212,6 +216,8 @@ internal sealed partial class Companion : Window
                 return;
             try
             {
+                // O callback do teclado deve retornar logo. Ao executar a ação na fila do WPF,
+                // confira o foco de novo para descartar atalhos que ficaram pendentes durante Alt+Tab.
                 hotkey = new(Accepts, (foreground, shortcut) =>
                 {
                     _ = Dispatcher.BeginInvoke(new Action(() =>
@@ -242,6 +248,8 @@ internal sealed partial class Companion : Window
             timer.Start();
         };
         timer.Tick += (_, _) => Update();
+        // O primeiro fechamento durante o encaixe devolve a janela do jogo ao usuário.
+        // Só Closed encerra os temporizadores e libera os recursos da sessão.
         Closing += (_, args) =>
         {
             if (integratedGame != 0 && !shuttingDown)
@@ -267,11 +275,13 @@ internal sealed partial class Companion : Window
         };
     }
 
+    /// <summary>Caminho do executável da instalação selecionada, atualizado a cada troca de pasta.</summary>
     private string Executable => Path.Combine(port, "HarvestMoonBTN.exe");
+    /// <summary>Local da camada distribuída junto ao Aurora, independente da pasta do jogo.</summary>
     private static string MineLayerDirectory => Path.Combine(AppContext.BaseDirectory, "MineExactLayer");
 
-    // WPF grows a SizeToContent window downwards when a section opens. Clamp the
-    // outer rectangle to this monitor's work area, in physical pixels at any DPI.
+    // SizeToContent expande a janela para baixo. A correção usa pixels físicos do monitor
+    // atual para respeitar a barra de tarefas inclusive quando a escala muda.
     /// <summary>
     /// Mantém os controles do launcher acessíveis quando a área útil ou a escala do monitor muda.
     /// </summary>
@@ -353,6 +363,7 @@ internal sealed partial class Companion : Window
         }
         finally
         {
+            // Um pedido cancelado pode terminar depois do início da próxima inspeção.
             if (inspection == request)
                 inspection = null;
             request.Dispose();
@@ -454,8 +465,8 @@ internal sealed partial class Companion : Window
                 RequestIntegrated();
                 return;
             }
-            // The official updater can replace the executable while Aurora stays open.
-            // A new unknown build may still run with the offline UI, without the native layer.
+            // O atualizador pode substituir o executável com o launcher aberto. Confira a nova
+            // identidade antes de habilitar a camada, preservando a interface offline se faltar perfil.
             string selected = Executable;
             if (!CanChangeProfile())
                 return;
@@ -484,6 +495,7 @@ internal sealed partial class Companion : Window
             {
                 connection.Bind(launched.Id);
                 exactMine = new(connection, currentProfile!.CanUseMineExact, currentProfile.CanUseLiveCommands);
+                // A partir daqui, a sessão assume a conexão. Em falhas anteriores o finally a libera.
                 connection = null;
             }
             status.Text = "Jogo iniciado. Coloque o ReFarmed em foco para conectar o Aurora.";
@@ -671,8 +683,10 @@ internal sealed partial class Companion : Window
         catch (Exception error) when (Expected(error)) { status.Text = "Não foi possível salvar os atalhos."; }
     }
 
+    /// <summary>Resolve o rótulo do atalho atualmente configurado para uma ação do launcher.</summary>
     private string ShortcutText(Native.Shortcut action) => ShortcutSettingsWindow.Describe(shortcuts.GetValueOrDefault(action));
 
+    /// <summary>Recompõe o lembrete do launcher após carregar ou substituir as combinações.</summary>
     private void RefreshShortcutHint() =>
         shortcutHint.Text = $"Aurora · {ShortcutText(Native.Shortcut.Integrated)}\nJornada · {ShortcutText(Native.Shortcut.Journey)}\n" +
             $"Painel · {ShortcutText(Native.Shortcut.Cheats)}\nMinimapa · {ShortcutText(Native.Shortcut.MineMap)}\n" +
@@ -713,7 +727,7 @@ internal sealed partial class Companion : Window
             {
                 game?.Dispose();
                 game = null;
-                // Recheck the image before each attachment, in case the launcher updated it.
+                // O launcher do port pode ter atualizado o arquivo desde a última conexão.
                 var currentProfile = profiles.Resolve(Executable);
                 game = new GameSession(foreground, Executable, currentProfile);
                 warnedRecording = false;
@@ -721,6 +735,7 @@ internal sealed partial class Companion : Window
             if (game.Unavailable() is string reason)
                 throw new InvalidOperationException(reason);
 
+            // Um F7 já aberto pertence ao jogador. Nesse caso, o fechamento do painel deve manter a pausa.
             if (!game.F7Open)
             {
                 if (!Native.SendF7(game.Window))
@@ -741,7 +756,7 @@ internal sealed partial class Companion : Window
             }
             if (!paused)
             {
-                // Leave F7 visible so the player can tick its native pause option.
+                // Deixe o F7 aberto para que o jogador possa marcar a opção de pausa.
                 ownsPause = false;
                 throw new InvalidOperationException("Ative a opção de pausar no painel F7 e use o atalho novamente.");
             }
@@ -821,6 +836,8 @@ internal sealed partial class Companion : Window
                 ResetMineMap();
                 status.Text = "O jogo foi fechado.";
             }
+            // Atualize a sessão antes das telas. Uma restauração pode invalidar efeitos e a grade
+            // que os painéis mostravam no ciclo anterior.
             if (game is { ReadOnly: false })
                 game.Tick();
             if (game is not null)
@@ -880,6 +897,7 @@ internal sealed partial class Companion : Window
         }
 
         long now = Environment.TickCount64;
+        // Separe o ritmo de desenho do HUD das tentativas, mais caras, de encontrar o jogo.
         if (now < nextHudRefresh)
             return;
         nextHudRefresh = now + 100;
@@ -977,6 +995,7 @@ internal sealed partial class Companion : Window
             panel.Present();
     }
 
+    /// <summary>Solicita o fechamento normal com retomada diferida quando a pausa pertence ao Aurora.</summary>
     private void ClosePanel() => ClosePanel(retiring: false);
 
     /// <summary>
@@ -995,7 +1014,7 @@ internal sealed partial class Companion : Window
         {
             if (target?.Alive == true)
             {
-                // Request focus while our visible panel still owns it. Do not pull focus from another app.
+                // Devolva o foco enquanto o painel ainda o possui, sem interromper outro aplicativo.
                 if (closing is not null && Native.IsWindowOrOwnedBy(Native.GetForegroundWindow(), closing.Handle))
                     _ = Native.SetForegroundWindow(target.Window);
                 if (resume && target.F7Paused)
@@ -1025,7 +1044,7 @@ internal sealed partial class Companion : Window
         try
         {
             await Task.Delay(35);
-            // If the mouse closed the panel while Escape was down, let that key finish first.
+            // Se o clique de fechar ocorreu com Esc pressionado, aguarde a soltura antes de enviar F7.
             for (int i = 0; Native.EscapeHeld && i < 25; i++)
                 await Task.Delay(20);
             for (int attempt = 0; attempt < 2; attempt++)
@@ -1049,6 +1068,7 @@ internal sealed partial class Companion : Window
         }
     }
 
+    /// <summary>Identifica falhas de instalação, configuração e sessão que o launcher pode apresentar ao jogador.</summary>
     private static bool Expected(Exception error) =>
         error is IOException or InvalidDataException or UnauthorizedAccessException or Win32Exception or InvalidOperationException
             or ArgumentException or JsonException;

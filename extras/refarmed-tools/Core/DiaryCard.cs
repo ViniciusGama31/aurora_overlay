@@ -6,6 +6,8 @@ namespace Refarmed.Tools;
 /// leitura.</summary>
 public sealed record Diary(int Number, IReadOnlyList<int> Blocks)
 {
+    /// <summary>Mostra o número do diário no jogo, sem expor os blocos físicos do
+    /// cartão.</summary>
     public override string ToString() => $"Diário {Number}";
 }
 
@@ -13,6 +15,7 @@ public sealed record Diary(int Number, IReadOnlyList<int> Blocks)
 /// e arquivos.</summary>
 public sealed class DiaryCard
 {
+    /// <summary>Tamanho em bytes da imagem bruta aceita, sem cabeçalho de outro formato.</summary>
     public const int Size = 128 * 1024;
     private const int BlockSize = 8192;
     private const int FrameSize = 128;
@@ -20,6 +23,8 @@ public sealed class DiaryCard
     private const int MetadataStart = 4 * FrameSize;
     private readonly byte[] card;
 
+    /// <summary>Diários reconhecidos no diretório, ordenados pelo número que o jogador vê. Abrir
+    /// um deles valida seus dados.</summary>
     public IReadOnlyList<Diary> Diaries { get; }
 
     /// <summary>Valida o diretório do cartão inteiro antes de oferecer os diários compatíveis do
@@ -30,6 +35,7 @@ public sealed class DiaryCard
             throw new InvalidDataException("O arquivo não é uma imagem válida de cartão PlayStation de 128 KiB.");
         card = bytes.ToArray();
 
+        // Cada entrada de remapeamento deve conter o marcador de setor não utilizado.
         for (int frame = 16; frame < 36; frame++)
             if (BinaryPrimitives.ReadUInt32LittleEndian(Frame(frame)) != uint.MaxValue)
                 throw new InvalidDataException("Cartões com setores remapeados não são compatíveis com este editor.");
@@ -54,6 +60,8 @@ public sealed class DiaryCard
             if (!entry[10..27].SequenceEqual("BASLUS-01115-FARM"u8) || entry[27] is < (byte)'0' or > (byte)'2' || entry[28] != 0)
                 continue;
 
+            // O sufixo do nome de arquivo varia de 0 a 2. Cada diário ocupa quatro blocos, que podem
+            // estar dispersos.
             int number = entry[27] - '0' + 1;
             if (!numbers.Add(number) || blocks.Count != 4 || length != BlockSize * 4)
                 throw new InvalidDataException($"Estrutura inválida para o diário {number}.");
@@ -62,6 +70,8 @@ public sealed class DiaryCard
         Diaries = diaries.OrderBy(x => x.Number).ToList().AsReadOnly();
     }
 
+    /// <summary>Retorna uma vista de 128 bytes do cartão. No diretório, o número da entrada coincide
+    /// com o bloco descrito.</summary>
     private ReadOnlySpan<byte> Frame(int frame) => card.AsSpan(frame * FrameSize, FrameSize);
 
     /// <summary>Percorre os blocos até o marcador final. O conjunto compartilhado detecta laços e blocos
@@ -131,6 +141,8 @@ public sealed class DiaryCard
             throw new InvalidDataException("Checksum geral do diário inválido.");
     }
 
+    /// <summary>Calcula o verificador do setor. Quando os dados incluem o próprio verificador, o
+    /// resultado esperado é zero.</summary>
     private static byte Xor(ReadOnlySpan<byte> data)
     {
         byte result = 0;
@@ -147,6 +159,8 @@ public sealed class DiaryCard
         private readonly byte[] payload = new byte[201 * 127];
         private readonly byte[] originalPayload;
 
+        /// <summary>Reúne os bytes úteis de cada setor e preserva a carga original dos itens para
+        /// desfazer trocas antes da exportação.</summary>
         internal DiaryData(byte[] raw)
         {
             this.raw = raw;
@@ -155,8 +169,8 @@ public sealed class DiaryCard
             originalPayload = (byte[])payload.Clone();
         }
 
-        // SLUS-01115 saveload 80134C48 and 80135380 copy these RAM ranges into and out of
-        // the diary payload. Villager records are packed separately into 14-byte entries.
+        // Na versão SLUS-01115, as rotinas 80134C48 e 80135380 transferem essas faixas entre a RAM e o diário.
+        // Os deslocamentos contam apenas bytes úteis, já sem os verificadores de cada setor.
         private static readonly (int Ram, int Offset, int Length)[] Ranges =
         [
             (0x742EC, 0, 7988),
@@ -249,6 +263,8 @@ public sealed class DiaryCard
                 frame[^1] = Xor(frame[..^1]);
                 aggregate ^= frame[^1];
             }
+            // A seleção de diário tem sua própria cópia da data. Só replique componentes que o jogador
+            // editou.
             var metadata = result.AsSpan(MetadataStart, FrameSize);
             for (int address = Catalog.Year; address < Catalog.Hour; address += 2)
             {

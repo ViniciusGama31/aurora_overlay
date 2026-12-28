@@ -41,6 +41,8 @@ internal sealed partial class GameSession
             }
             int area=(int)Read(0xA0466,2);
             int season=(int)Read(Catalog.Season,2), day=(int)Read(Catalog.Day,2), year=(int)Read(Catalog.Year,2);
+            // A chave de dia usa quatro estações de trinta dias. Minutos ficam separados para
+            // identificar retrocessos no mesmo dia sem invalidar o terreno a cada avanço do relógio.
             int date=(year*4+season)*30+day;
             int minute=(int)Read(Catalog.Time,2);
             if (minute>=1440 || day>=30 || season>3 || year>999) return null;
@@ -58,7 +60,7 @@ internal sealed partial class GameSession
                 var point=FarmPoint.FromWorld(unchecked((int)Read(0x71B00,4)),unchecked((int)Read(0x71B08,4)));
                 if(point.Plausible) player=point;
             }
-            // One contiguous read covers the two pens and the two pet records.
+            // Uma leitura contígua cobre os dois grupos de criação, o cachorro e o cavalo.
             const int start=0x742EC;
             byte[] records=ReadBytes(ram+start,0x75AD4+240-start);
             byte[] feed=ReadBytes(ram+0x712F8,32);
@@ -73,6 +75,8 @@ internal sealed partial class GameSession
             }
             Add(0x759E4,240,0,false);
             Add(0x75AD4,240,0,false);
+            // Para as aves, distribua as vagas com ração somente entre as que ainda precisam comer.
+            // No celeiro, cada animal já possui um índice correspondente no vetor de comedouros.
             for(int i=0;i<10;i++)
             {
                 int offset=i*180;
@@ -86,6 +90,8 @@ internal sealed partial class GameSession
             for(int i=0;i<20;i++) Add(0x749F4+i*184,184,i,feed[i]==1);
             var (label,basket)=BasketSurvey(area);
             int tomorrow=(int)Read(Catalog.Weather,2);
+            // Descarte o conjunto inteiro antes de tocar na trilha ou renovar prazos do cache.
+            // Assim, a tentativa seguinte não herda posições de uma transição de área.
             if (serial!=SaveStateSerial || area!=Read(0xA0466,2) || frame!=Frame || !OverlayPlayable()) continue;
             // Atualizar o terreno com menos frequência reduz o volume de leitura sem atrasar os animais na
             // mesma proporção.

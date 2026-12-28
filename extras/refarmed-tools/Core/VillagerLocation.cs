@@ -4,11 +4,25 @@ namespace Refarmed.Tools;
 
 /// <summary>Classificação do acesso do jogador, independente da presença ou do vínculo do morador com o
 /// edifício.</summary>
-public enum VillagerAccess { Public, Restricted, Closed, Unreachable, Unknown }
+public enum VillagerAccess
+{
+    /// <summary>O jogador pode visitar a área nas condições avaliadas.</summary>
+    Public,
+    /// <summary>A entrada depende de uma condição adicional, como amizade ou acesso à residência.</summary>
+    Restricted,
+    /// <summary>O local está fora do horário de atendimento previsto.</summary>
+    Closed,
+    /// <summary>O local atribuído não pode ser visitado pelo jogador.</summary>
+    Unreachable,
+    /// <summary>Faltam dados para orientar o jogador sobre o acesso.</summary>
+    Unknown
+}
 
 /// <summary>Nome do destino acompanhado da condição de acesso e da justificativa para o cartão.</summary>
 public sealed record VillagerLocation(string Place, VillagerAccess Access, string Detail)
 {
+    /// <summary>Rótulo curto do acesso. A justificativa completa acompanha o local em
+    /// <c>Detail</c>.</summary>
     public string AccessLabel => Access switch
     {
         VillagerAccess.Public => "Acesso livre",
@@ -23,8 +37,8 @@ public sealed record VillagerLocation(string Place, VillagerAccess Access, strin
 /// cômodo privado.</summary>
 public static class VillagerLocations
 {
-    // FarmVillager.place is a pair of 16-bit values (map, area), not a host pointer.
-    // Area IDs were correlated with the game's daily schedule and verified on eddc19d6.
+    // FarmVillager.place contém dois campos de 16 bits (mapa, área). Os IDs foram relacionados à agenda
+    // diária e verificados na versão eddc19d6.
     /// <summary>Confere a identidade do ator e a combinação de mapa e área antes de interpretar o local
     /// atribuído.</summary>
     public static VillagerLocation? Assigned(ReadOnlySpan<byte> actor, short id, int weekday, int minute, int season)
@@ -61,8 +75,8 @@ public static class VillagerLocations
         int delay = BinaryPrimitives.ReadInt16LittleEndian(actor[10..]);
         if (step >= 30 || delay is < -1440 or > 1440)
             return null;
-        // 30 steps of 8 bytes, each holding the starting minute and the map/area pair.
-        // Stop at midnight or at an irregular schedule (events can replace this array).
+        // Até 30 etapas de oito bytes guardam o minuto inicial e o par mapa/área. Eventos podem trocar
+        // a agenda, por isso a previsão termina na meia-noite ou na primeira quebra de ordem.
         int previous = minute;
         for (int i = step + 1; i < 30; i++)
         {
@@ -100,6 +114,7 @@ public static class VillagerLocations
         27 when id is 5 or 11 && (minute < 540 || minute >= 1020) => Restricted("Hospedaria · alojamento", "Pode estar em seu quarto, cujo acesso depende de amizade. O cômodo exato dentro desta área não foi confirmado."),
         27 => Business("Hospedaria", weekday, minute, 8, 21, -1),
         28 => Private("Hospedaria · aposentos"),
+        // As três áreas do supermercado distinguem a rua, a loja e a residência privada da família.
         29 => Open("Fora do supermercado"),
         30 => Business("Supermercado · loja", weekday, minute, 8, 18, 0, 2),
         31 => Private("Supermercado · residência"),
@@ -156,15 +171,29 @@ public static class VillagerLocations
         };
     }
 
+    /// <summary>Identifica os locais normalmente públicos para os cartões e a seleção de
+    /// destinatários de presentes.</summary>
     private static VillagerLocation Open(string place) => new(place, VillagerAccess.Public, "Área normalmente acessível.");
+    /// <summary>Aplica o aviso de acesso dependente de amizade ou evento a um cômodo
+    /// privado.</summary>
     private static VillagerLocation Private(string place) => Restricted(place, "Área privada; a entrada pode ficar trancada e depender da amizade ou de eventos. Procure em área pública se a porta estiver fechada.");
+    /// <summary>Mantém o motivo específico da restrição, como uma condição de trabalho ou um
+    /// evento.</summary>
     private static VillagerLocation Restricted(string place, string detail) => new(place, VillagerAccess.Restricted, detail);
+    /// <summary>Sinaliza que o jogador não dispõe de um caminho normal até o destino
+    /// atribuído.</summary>
     private static VillagerLocation Unreachable(string place, string detail) => new(place, VillagerAccess.Unreachable, detail);
+    /// <summary>Registra a falta de evidência sobre o acesso para evitar recomendar uma visita
+    /// incerta.</summary>
     private static VillagerLocation Uncertain(string place, string detail) => new(place, VillagerAccess.Unknown, detail);
+    /// <summary>Estima o horário de visitas das 10h até antes das 17h. A presença dos moradores e os
+    /// eventos podem alterar a disponibilidade.</summary>
     private static VillagerLocation Residence(string place, int minute) => minute >= 600 && minute < 1020
         ? new(place, VillagerAccess.Public, "Período usual de visitas. A porta pode estar fechada se os moradores estiverem fora ou durante eventos.") :
         new(place, VillagerAccess.Closed, "Fora do período usual de visitas. A entrada pode depender da amizade.");
 
+    /// <summary>Compara o minuto com as horas de abertura inclusiva e fechamento exclusivo. As folgas
+    /// usam domingo como zero e -1 para ausência de restrição.</summary>
     private static VillagerLocation Business(string place, int weekday, int minute, int start, int end, int dayOff, int secondDayOff = -1)
     {
         if (weekday == dayOff || weekday == secondDayOff || minute < start * 60 || minute >= end * 60)

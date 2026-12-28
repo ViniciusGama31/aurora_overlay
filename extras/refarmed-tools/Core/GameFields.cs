@@ -11,12 +11,16 @@ public static class GameFields
     /// recebida.</summary>
     public static bool Available(Field field, Func<int, int, uint> read)
     {
+        // O código gravado da mochila é um expoente deslocado. A mão (índice zero) independe da
+        // capacidade.
         if (field.Slot > 0 && field.Slot > 1 << (1 + (int)Math.Min(read(Catalog.Bag, 2), 2)))
             return false;
         if (field.Rule != LiveRule.None)
             return LiveCheats.Available(field, read);
         if (field.Animal == 0)
             return true;
+        // Cada família de registros tem seu próprio intervalo de espécies. Posições vagas não aceitam
+        // edição.
         uint kind = read(field.Animal, 2);
         return field.Animal switch
         {
@@ -55,6 +59,8 @@ public static class GameFields
             result.Add(new(Catalog.Stamina, encoded.ToArray()));
         if (field.Address == Catalog.Bag && value < read(Catalog.Bag, 2))
         {
+            // A redução verifica os dois tipos de espaço, pois um item ou uma ferramenta pode ficar
+            // inacessível.
             int capacity = 1 << (1 + (int)value);
             if (Catalog.Fields.Any(item => item.Slot > capacity && read(item.Address, 2) != 0))
                 throw new InvalidDataException("Esvazie primeiro os espaços que ficarão fora da mochila.");

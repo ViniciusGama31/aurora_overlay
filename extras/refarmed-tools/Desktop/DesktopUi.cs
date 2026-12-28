@@ -10,7 +10,10 @@ namespace Refarmed.Tools.Desktop;
 /// perfil local do usuário.</summary>
 public static class DesktopUi
 {
+    /// <summary>Pasta inicial de busca quando a preferência de instalação está ausente ou inacessível.</summary>
     private static string DefaultPort => AppContext.BaseDirectory;
+    /// <summary>Pasta por usuário para preferências e backups. Cada operação de gravação cria a pasta
+    /// se necessário.</summary>
     public static string Storage { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RefarmedTools");
 
@@ -36,6 +39,7 @@ public static class DesktopUi
             dialog.InitialDirectory = current;
         if (dialog.ShowDialog(window) != true)
             return null;
+        // A seleção verifica apenas a presença do executável. A compatibilidade da versão cabe ao launcher.
         if (!File.Exists(Path.Combine(dialog.FolderName, "HarvestMoonBTN.exe")))
             throw new IOException("A pasta escolhida não contém HarvestMoonBTN.exe.");
         Directory.CreateDirectory(Storage);
@@ -54,9 +58,12 @@ public static class DesktopUi
         window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
     }
 
+    /// <summary>Converte uma cor aceita pelo WPF em pincel para fundos, bordas ou texto.</summary>
     public static SolidColorBrush Brush(string color) =>
         new((Color)ColorConverter.ConvertFromString(color));
 
+    /// <summary>Cria um rótulo com quebra de linha para mensagens que podem ultrapassar a largura da
+    /// janela.</summary>
     public static TextBlock Text(string value, double size = 14) => new()
     {
         Text = value,
@@ -65,6 +72,7 @@ public static class DesktopUi
         Margin = new Thickness(0, 0, 0, 8)
     };
 
+    /// <summary>Aplica o padrão de título de seção das janelas auxiliares.</summary>
     public static TextBlock Heading(string value) => new()
     {
         Text = value, FontSize = 25, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12)

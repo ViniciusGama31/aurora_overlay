@@ -7,13 +7,19 @@ using static Refarmed.Tools.Cheats.JourneyPlanner;
 /// das tarefas diárias.</summary>
 internal static class JourneyRoutineChecks
 {
+    /// <summary>Distingue no relatório os casos de confirmação, revisão e retomada da rotina.</summary>
     static void Check(bool ok, string scenario)
     {
         if (!ok) throw new InvalidOperationException("Rotina · "+scenario);
     }
 
+    /// <summary>Monta somente as contagens disponíveis na amostra, preservando a diferença entre zero e
+    /// ausência.</summary>
     static Dictionary<string,int> Values(params (string,int)[] entries) => entries.ToDictionary(v=>v.Item1,v=>v.Item2);
+    /// <summary>Declara os indicadores positivos e mantém os demais sem leitura explícita.</summary>
     static Dictionary<string,bool> Facts(params string[] keys) => keys.ToDictionary(k=>k,_=>true);
+    /// <summary>Representa uma unidade do item no inventário que participa da comparação entre duas
+    /// amostras.</summary>
     static Dictionary<int,int> One(int id) => new() { [id]=1 };
 
     /// <summary>Avança o histórico por cenários de cuidado, coleta e venda com indicadores presentes,
@@ -24,6 +30,8 @@ internal static class JourneyRoutineChecks
         var s=new JourneySnapshot{Year=1,Season=0,Day=2,Minute=360,Weekday=1,FarmToken="A",Weather=0,
             ToWater=3, ToHarvest=2, Values=Values(("dog",1),("spawn:88",3),("picked:88",1))};
         JourneySnapshot? last=null;
+        // Valide a data no histórico antes de reconciliar a rotina. Uma restauração rompe a sequência
+        // de leituras.
         void Update(JourneySnapshot now,bool restore=false)
         {
             h.Observe(now,restore);
@@ -48,6 +56,8 @@ internal static class JourneyRoutineChecks
         Check(Done("pick/88") && Done("dog") && Done("brush") && !Done("dogCall") && Done("hens"),"sinais separados");
         Check(Done("talk/Karen") && !Done("gift/Karen"),"conversa não comprova presente");
         Check(!Done("eggs"),"ainda há ovos");
+        // A contagem zero após uma pendência conclui o trabalho. Voltar a encontrar canteiros reabre as
+        // tarefas.
         var finished=care with {Minute=380,ToWater=0,ToHarvest=0,Values=Values(("eggsLeft",0),("hens",2)),
             Facts=Facts("gifted:Karen","horseCalled","fishFed","cowsMilked","beehive","honeyTaken","barnTalked","barnFed","barnBrushed")};
         Update(finished);
@@ -64,11 +74,15 @@ internal static class JourneyRoutineChecks
         // registradas.
         var sameFarm=JsonSerializer.Deserialize<JourneyHistory>(JsonSerializer.Serialize(h))!;
         Check(sameFarm.IsDone("1/dog") && !new JourneyHistory{FarmToken="A"}.IsDone("1/dog"),"mesma fazenda, perfis distintos");
+        // Restaurar uma partida anterior preserva marcações para revisão. Saltar dias renova as tarefas
+        // que só valem para a data atual.
         Update(care with {Minute=360},true);
         Check(h.Done["1/dog"].Review && !Done("dog"),"restauração não sobrescreve revisão");
         Update(s with {Day=10,ToWater=0,ToHarvest=0});
         Check(h.SkippedDays==7 && !Done("dog") && !Has("harvest") && !Has("water"),"pulo limpa pendências diárias");
         Check(!JourneyRoutine.Observe(h,s,null) && !JourneyRoutine.Observe(h,last! with {FarmToken="B"},null),"rejeitar diário incorreto");
+        // A seleção de plantas silvestres muda com a estação e exclui produtos cuja ausência já está
+        // confirmada.
         Update(s with {Day=11,Season=1,Values=Values(("horse",1))});
         Check(!Has("pick/88") && Has("pick/94") && Has("horseCall") && !Has("brush"),"verão e potro sem escova");
         Update(s with {Season=2,Values=Values(("spawn:90",0))});
@@ -87,6 +101,8 @@ internal static class JourneyRoutineChecks
         Update(mine);
         Update(mine with {Bag=One(0x7A),Values=Values(("area",68),("inHand",0x7A))});
         Check(Done("mine") && !Done("ship"),"mineração separada do depósito");
+        // Uma mudança na carteira sem alteração do caixote não comprova envio. Depois, simule a saída
+        // da mão pelo valor esperado.
         var box=s with {Values=Values(("area",1),("inHand",0x7A),("shippingGold",50)),Bag=One(0x7A)};
         Update(box);
         Update(box with {Money=9999});
@@ -95,12 +111,15 @@ internal static class JourneyRoutineChecks
         Check(Done("ship") && Done("shipOre") && !Done("shipWild"),"depósito compatível com minério");
         Update(box with {Day=3,Values=Values(("shippingGold",125))});
         Check(!Done("ship") && !Done("mine"),"depósito não atravessa a virada");
+        // Com lista de produtos disponível, o envio de bambu pode ser reconhecido mesmo sem observar
+        // sua coleta.
         Update(box with {Day=3,Values=Values(("shippingGold",0)),Facts=Facts("binKnown")});
         Update(box with {Day=3,Values=Values(("shippingGold",50),("bin:88",1)),Facts=Facts("binKnown")});
         Check(Done("shipWild") && !Done("pick/88"),"venda não comprova coleta");
         Update(box with {Day=4,Values=Values(("shippingGold",0)),Bag=One(0x7A)});
         Update(box with {Day=4,Values=Values(("shippingGold",20)),Bag=new Dictionary<int,int>()});
         Check(Done("ship") && !Done("shipOre"),"depósito sem prova de item");
+        // Verifique se rotina, roteiro e relacionamentos coexistem sem compartilhar uma chave de conclusão.
         foreach (var route in JourneyRoutes.Names)
         {
             h=new(){Route=route};

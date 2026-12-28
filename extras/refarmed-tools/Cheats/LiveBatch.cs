@@ -18,6 +18,8 @@ internal sealed record LiveBatch(uint Serial, uint Area, uint Overlay, IReadOnly
     internal byte[] Encode()
     {
         using var stream = new MemoryStream();
+        // O leitor nativo percorre as entradas em sequência. O cabeçalho usa três inteiros de
+        // 32 bits em ordem little-endian, sem alinhamento entre os blocos de tamanho variável.
         using var writer = new BinaryWriter(stream);
         foreach (var entry in Entries)
         {
@@ -26,6 +28,8 @@ internal sealed record LiveBatch(uint Serial, uint Area, uint Overlay, IReadOnly
                 entry.Replacement is { } value && value.Length != entry.Expected.Length)
                 throw new InvalidDataException("Campo inválido no comando ao vivo.");
             writer.Write((uint)entry.Address);
+            // O tamanho descreve um único bloco. A presença da substituição indica se o leitor
+            // deve consumir um segundo bloco de mesmo tamanho.
             writer.Write((uint)entry.Expected.Length);
             writer.Write(entry.Replacement is not null ? 1u : 0u);
             writer.Write(entry.Expected);

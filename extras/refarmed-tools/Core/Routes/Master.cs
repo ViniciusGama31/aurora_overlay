@@ -1,11 +1,12 @@
 namespace Refarmed.Tools;
 
+// O índice final do guia Master complementa o texto diário. Em caso de divergência, mantenha
+// a data sugerida como observação.
 public static partial class JourneyRoutes
 {
     /// <summary>Monta o ano do roteiro Master com metas diárias e marcos do índice final. Use o calendário da
     /// partida ao conferir datas de festivais.</summary>
-    // The guide's closing index supplies milestones omitted from the daily sections.
-    // Conflicting dates are preserved as planning notes. Actual festivals follow the game calendar.
+    /// <seealso href="https://harvestmoonbtn.com.br/detonado-master">Roteiro de referência</seealso>
     private static void Master(RouteBook b)
     {
         b.Season(1, 0, Livestock + Fieldwork + "Venda bambu e ervas azuis, junte madeira e minere entre as regas. Se sobrar energia, pesque até as 22h ou até meia-noite após obter a Mystic Berry.");
@@ -28,6 +29,8 @@ public static partial class JourneyRoutes
         b.Day("547b", 9, "Trocar o machado pela marreta na ferraria", "Retire o machado e peça a melhoria da marreta para prata.", "tool:hammer>=2");
         b.Day("119", 11, "Buscar a Mystic Berry", "Leve três pepinos a Kappa no lago e venda o que sobrar.", "mystic>=1", true);
         b.Day("125", 12, "Abrir quinze canteiros", "Retire a marreta, limpe o terreno dos repolhos e preserve algumas pedras.");
+        // A regra de plantio consulta master-125b-12, -13 e -14. Uma única janela apagaria as três
+        // levas distintas.
         b.Repeat("125b", [12,13,14], "Plantar cinco pacotes de repolho", "Compre o lote do dia com Won. São três levas de cinco para dividir o trabalho no fim da estação.");
         b.Day("128", 14, "Rever as flores de Karen", "No Dia de Ação de Graças, mantenha os presentes habituais se ainda forem úteis.");
         b.Day("134a", 15, "Ampliar o galinheiro", "Depois de garantir os repolhos, confira a madeira e o preço da obra com Gotz.", "coopExpanded");
@@ -46,6 +49,8 @@ public static partial class JourneyRoutes
 
         b.Season(1, 1, Livestock + Fieldwork + "Guarde ervas vermelhas e flores Pink Cat, leve presentes à vila, confira as ofertas da TV e pesque até meia-noite se sobrar tempo.");
         b.Day("248", 1, "Disputar a natação", "O guia conta com a vitória para receber uma Power Berry. Se perder, registre a fruta como pendente.", spoiler: true);
+        // Se mudar a proporção dos cultivos, atualize também a meta master-253a em
+        // AgriculturePlanner.Targets.
         b.Day("253a", 2, "Plantar os 24 pacotes do verão", "Retire o regador. Junte quatro pacotes de milho, três de tomate e um de cebola aos dezesseis de abacaxi. Regue tudo.");
         b.Day("253b", 2, "Preparar presentes para Popuri", "Se já tiver flores e o aniversário for amanhã, o guia sugere embrulhar até oito Pink Cats antes de a loja fechar.");
         b.Day("258a", 6, "Preparar a galinha para o sumô", "O texto antecipa a disputa para o dia 6. Verifique o calendário e a inscrição antes de ir à praça.");

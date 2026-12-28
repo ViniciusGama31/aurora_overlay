@@ -9,9 +9,29 @@ namespace Refarmed.Tools.Cheats;
 /// <summary>
 /// Estados publicados pela camada nativa. Os valores numéricos fazem parte do protocolo binário.
 /// </summary>
-internal enum MineLayerState : uint { Waiting, Normal, Exact, Stopping, Unavailable, Ready }
+internal enum MineLayerState : uint
+{
+    /// <summary>Valor inicial, anterior à primeira publicação de estado da camada.</summary>
+    Waiting,
+    /// <summary>O jogo mantém o sorteio normal, sem uma grade exata confirmada.</summary>
+    Normal,
+    /// <summary>A grade aceita determina os achados deste andar.</summary>
+    Exact,
+    /// <summary>A grade continua válida até a saída do andar.</summary>
+    Stopping,
+    /// <summary>A camada informou uma condição incompatível com o modo exato.</summary>
+    Unavailable,
+    /// <summary>Terreno intacto e elegível para receber uma proposta de grade.</summary>
+    Ready
+}
 /// <summary>Comandos do mapa exato, distintos dos lotes de alterações comuns.</summary>
-internal enum MineLayerCommand : uint { Apply = 1, Stop }
+internal enum MineLayerCommand : uint
+{
+    /// <summary>Submete a grade para validação no estágio informado.</summary>
+    Apply = 1,
+    /// <summary>Solicita o encerramento do modo exato quando o jogador sair do andar.</summary>
+    Stop
+}
 
 /// <summary>
 /// Leitura estável da camada para uma visita, andar e revisão, com grade apenas quando já confirmada.
@@ -19,8 +39,8 @@ internal enum MineLayerCommand : uint { Apply = 1, Stop }
 internal sealed record MineLayerStatus(MineLayerState State, uint Stage, int Floor, uint Command,
     uint Reason, uint Visit, uint Area, MineExactLayout? Layout);
 
-// One mapping per ReFarmed process started with the explicit layer. The two writers have separate
-// sequence counters and publish whole messages, so neither side can apply a partially read grid.
+// Cada processo iniciado pelo Aurora tem um mapeamento próprio. Os dois lados publicam
+// mensagens completas com contadores separados para evitar a leitura de grades parciais.
 /// <summary>
 /// Canal compartilhado por instância do jogo. As revisões de grade e de comandos ao vivo são independentes.
 /// </summary>
@@ -29,6 +49,8 @@ internal sealed class MineExactConnection : IDisposable
     internal const string LayerName = "VK_LAYER_REFarmed_MineExact";
     private const string MappingVariable = "REFARMED_MINE_MAPPING";
     private const uint Magic = 0x454E494D;
+    // Contrato compartilhado com MineExactLayer/mine_exact.c, em bytes. Mantenha os limites,
+    // a versão e a ordem dos campos em sincronia com o leitor nativo.
     private const int LiveOffset = 256, LiveHeader = 48, LiveCapacity = 65536;
     private const int MappingSize = LiveOffset + LiveHeader + LiveCapacity, CommandOffset = 8, StatusOffset = 128;
     private readonly string name = $"Local\\Refarmed.MineExact.{Guid.NewGuid():N}";
@@ -40,9 +62,12 @@ internal sealed class MineExactConnection : IDisposable
     private uint lastStatusSequence;
     private MineLayerStatus? last;
     private uint liveSequence;
+    /// <summary>Indica que o executor confirmou a inicialização no processo criado pelo Aurora.</summary>
     internal bool LiveReady => view.ReadUInt32(LiveOffset + 36) == 1;
+    /// <summary>Um novo lote só pode ocupar a área compartilhada após a resposta à última revisão enviada.</summary>
     internal bool LiveBusy => liveSequence != 0 && view.ReadUInt32(LiveOffset + 4) != liveSequence;
 
+    /// <summary>Identifica a instância associada após a inicialização pelo launcher.</summary>
     internal int ProcessId { get; private set; }
 
     /// <summary>Inicializa os dados de identificação da conexão antes de iniciar a instância associada.</summary>
@@ -85,9 +110,8 @@ internal sealed class MineExactConnection : IDisposable
         AddEnvironmentEntry(options, "VK_INSTANCE_LAYERS", LayerName);
     }
 
-    // A legacy loader can start the game but silently skip a non-ASCII directory.
-    // Only the two packaged files go into Aurora's user-owned cache. Use a
-    // content-specific directory and verify both files before every launch.
+    // Carregadores antigos podem ignorar pastas com acentos. Quando necessário, separe os
+    // dois arquivos por conteúdo no cache local e confira ambos em toda inicialização.
     /// <summary>
     /// Resolve uma pasta compatível com a camada para caminhos que contêm caracteres acentuados.
     /// </summary>
@@ -121,13 +145,13 @@ internal sealed class MineExactConnection : IDisposable
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
         {
-            // Failing to cache should not prevent a modern loader from using Unicode.
+            // Mesmo sem cache, carregadores modernos podem usar diretamente o caminho Unicode.
             return preferred;
         }
     }
 
-    // Some older Windows Vulkan loaders interpret VK_LAYER_PATH in an ANSI code page.
-    // Use an existing ASCII alias only if it round-trips to this exact package.
+    // Alguns carregadores interpretam VK_LAYER_PATH na página de códigos local.
+    // Aceite um caminho curto em ASCII apenas se ele voltar à pasta do mesmo pacote.
     /// <summary>Seleciona um caminho compatível para o carregador Vulkan quando necessário.</summary>
     internal static string VulkanDirectory(string directory)
     {
@@ -149,11 +173,14 @@ internal sealed class MineExactConnection : IDisposable
         return string.Equals(expanded, original, StringComparison.OrdinalIgnoreCase) ? alias : directory;
     }
 
+    /// <summary>Consulta um caminho curto para carregadores Vulkan com limitações de codificação.</summary>
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern uint GetShortPathNameW(string path, StringBuilder shortPath, uint capacity);
+    /// <summary>Expande o nome curto para verificar se ele ainda identifica a pasta de origem.</summary>
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern uint GetLongPathNameW(string path, StringBuilder longPath, uint capacity);
 
+    /// <summary>Acrescenta o componente da sessão sem descartar as entradas Vulkan herdadas.</summary>
     private static void AddEnvironmentEntry(ProcessStartInfo options, string variable, string entry)
     {
         options.Environment.TryGetValue(variable, out string? current);
@@ -182,6 +209,8 @@ internal sealed class MineExactConnection : IDisposable
         if (state is MineLayerState.Exact or MineLayerState.Stopping)
             view.ReadArray(152, grid, 0, grid.Length);
         Thread.MemoryBarrier();
+        // A estrutura pode ter sido republicada enquanto a grade era copiada. Só substitua o cache
+        // se as duas leituras delimitarem exatamente a mesma revisão.
         if (before != view.ReadUInt32(StatusOffset))
             return last;
 
@@ -197,6 +226,7 @@ internal sealed class MineExactConnection : IDisposable
     /// </summary>
     internal uint Send(MineLayerCommand command, uint stage, MineExactLayout? layout = null)
     {
+        // Reserve o zero para o canal ainda sem mensagem, inclusive quando o contador der a volta.
         sequence = sequence == uint.MaxValue - 1 ? 2 : sequence + 2;
         view.Write(CommandOffset, sequence - 1);
         Thread.MemoryBarrier();

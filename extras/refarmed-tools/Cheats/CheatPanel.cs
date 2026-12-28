@@ -60,6 +60,7 @@ internal sealed class CheatPanel : Window
     private bool focusSearchOnActivation = true;
     private ComboBox? openDropdown;
 
+    /// <summary>Identifica a janela clássica ao testar o foco ou encaminhar a soltura de Esc.</summary>
     internal nint Handle => new WindowInteropHelper(this).Handle;
 
     /// <summary>Monta a navegação por abas e conecta os comandos à sessão cuja pausa já foi verificada.</summary>
@@ -206,8 +207,8 @@ internal sealed class CheatPanel : Window
             if (!focusSearchOnActivation)
                 return;
             focusSearchOnActivation = false;
-            // Clicking a control should keep the focus on that control. The search
-            // is the default only when Windows activates the window by keyboard.
+            // Um clique deve deixar o foco no controle escolhido. Ao ativar a janela pelo teclado,
+            // a busca é o ponto inicial da navegação.
             if (Mouse.LeftButton != MouseButtonState.Pressed)
             {
                 if (tabs.SelectedItem == guide)
@@ -507,6 +508,7 @@ internal sealed class CheatPanel : Window
         guideView.Open(section, query, returnToCheat);
     }
 
+    /// <summary>Apresenta a ação disponível para a ficha segundo a lista atual de favoritos.</summary>
     private string FavoriteLabel(PanelEntry entry) =>
         favorites.Contains(entry.Id) ? "Remover dos favoritos" : "Adicionar aos favoritos";
 
@@ -584,6 +586,7 @@ internal sealed class CheatPanel : Window
         if (blocked is not null)
             body.Children.Add(Help(blocked));
         var toggle = new ToggleButton { MinHeight = 36, IsChecked = game.Effects.HasFlag(entry.Effect) };
+        // Mesmo que a partida já não permita ligar efeitos, o jogador deve poder interromper um ativo.
         toggle.IsEnabled = blocked is null || toggle.IsChecked == true;
         AutomationProperties.SetName(toggle, entry.Name);
         toggle.Content = toggle.IsChecked == true ? "Ligado" : "Desligado";
@@ -608,6 +611,7 @@ internal sealed class CheatPanel : Window
             catch (Exception error) when (Expected(error)) { Announce(error.Message); }
             finally
             {
+                // O WPF alterna o botão antes do evento. Releia a sessão também após cancelar ou falhar.
                 toggle.IsChecked = game.Effects.HasFlag(entry.Effect);
                 toggle.Content = toggle.IsChecked == true ? "Ligado" : "Desligado";
             }
@@ -644,6 +648,7 @@ internal sealed class CheatPanel : Window
                     throw new InvalidDataException("Escolha ao menos um tipo de tempestade.");
                 current = current with { Storms = storms };
             }
+            // Guarde os parâmetros antes de trocar a configuração em memória. Salvar não liga o efeito.
             if (current != game.Settings)
             {
                 preferences.SaveEffects(current);
@@ -680,6 +685,8 @@ internal sealed class CheatPanel : Window
             try
             {
                 var requested = Selected();
+                // Com a visita ativa, mudar a seleção altera a tabela em uso. Fora dela, guarde apenas
+                // a preferência para a próxima ativação manual.
                 if (game.ActiveMine is not null)
                 {
                     if (!confirm())
@@ -748,9 +755,11 @@ internal sealed class CheatPanel : Window
         }
     }
 
+    /// <summary>Cria uma opção de seleção inicializada com a preferência recuperada para a visita.</summary>
     private static CheckBox Check(string caption, bool selected) =>
         new() { Content = caption, IsChecked = selected, Padding = new Thickness(3, 4, 3, 4) };
 
+    /// <summary>Cria o campo curto de parâmetro, usado tanto para quantidades quanto para HH:mm.</summary>
     private TextBox EffectInput(Panel body, string caption, string initial)
     {
         var input = new TextBox { Text = initial, MinHeight = 34, MaxLength = 5 };
@@ -830,6 +839,8 @@ internal sealed class CheatPanel : Window
         hint.SetResourceReference(ForegroundProperty, "PanelMuted");
         ComboBox? choices = null;
         TextBox? text = null;
+        // Um intervalo unitário representa uma ação com resultado fixo. Os demais campos
+        // usam a lista de escolhas do catálogo ou aceitam um valor digitado.
         bool action = field.Minimum == field.Maximum;
         if (!action && field.Choices is not null)
         {
@@ -908,6 +919,8 @@ internal sealed class CheatPanel : Window
                 }
                 else if (text is not null && !uint.TryParse(text.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value))
                     throw new InvalidDataException("Digite um número inteiro dentro da faixa exibida.");
+                // Valide os limites antes de pedir confirmação. O mesmo codificador atende ao editor
+                // de cartão e às fichas ao vivo.
                 _ = field.Encode(value);
                 if (!confirm())
                     return;
@@ -915,6 +928,7 @@ internal sealed class CheatPanel : Window
                 game.Apply(field, value, conflict);
                 BuildEffects();
                 RefreshConflict();
+                // Mostre o valor relido. Campos compostos podem representar o resultado com uma máscara.
                 uint actual = game.ReadField(field);
                 currentText.Text = $"Valor atual: {Format(field, actual)}";
                 if(undoWeather!=null)
@@ -934,6 +948,7 @@ internal sealed class CheatPanel : Window
             catch (Exception error) when (Expected(error)) { SetMessage(errorText, error.Message); }
         }
 
+        // Deixe explícito, inclusive para leitores de tela, quando aplicar vai desligar um efeito.
         void RefreshConflict()
         {
             var conflict = game.ConflictingEffect(field);
@@ -1012,6 +1027,7 @@ internal sealed class CheatPanel : Window
         _ => "Aplicar"
     };
 
+    /// <summary>Liga o rótulo ao controle para navegação assistiva e registra seletores que podem consumir Esc.</summary>
     private void AddInput(Panel panel, string name, Control input)
     {
         var label = new Label { Content = name, Target = input, Padding = new Thickness(0, 5, 0, 3) };
@@ -1040,6 +1056,7 @@ internal sealed class CheatPanel : Window
         SetMessage(status, message);
     }
 
+    /// <summary>Notifica a região acessível apenas quando há texto para ser anunciado.</summary>
     private static void SetMessage(TextBlock element, string message)
     {
         element.Text = message;
@@ -1053,6 +1070,7 @@ internal sealed class CheatPanel : Window
     private static bool Expected(Exception error) =>
         error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or Win32Exception;
 
+    /// <summary>Permite quebrar legendas longas dentro da largura disponível no painel.</summary>
     private static TextBlock Label(string text, int size, bool prominent = false) => new()
     {
         Text = text,
@@ -1061,6 +1079,7 @@ internal sealed class CheatPanel : Window
         FontWeight = prominent ? FontWeights.SemiBold : FontWeights.Normal
     };
 
+    /// <summary>Exibe a orientação da ficha com a cor secundária atualizada pelo tema.</summary>
     private static TextBlock Help(string text)
     {
         var label = Label(text, 13);
@@ -1069,8 +1088,10 @@ internal sealed class CheatPanel : Window
         return label;
     }
 
+    /// <summary>Aplica uma margem comum ao conteúdo das abas do painel clássico.</summary>
     private static StackPanel Page() => new() { Margin = new Thickness(7, 7, 7, 10) };
 
+    /// <summary>Mantém o conteúdo na largura do painel e libera a rolagem vertical quando necessário.</summary>
     private static ScrollViewer Scroll(UIElement child) => new()
     {
         Content = child,
@@ -1078,6 +1099,7 @@ internal sealed class CheatPanel : Window
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
     };
 
+    /// <summary>Aplica a paleta dinâmica e expõe a legenda textual às tecnologias assistivas.</summary>
     private static Button Button(string caption, Action? click = null, bool primary = false)
     {
         var button = new Button
@@ -1120,6 +1142,7 @@ internal sealed class CheatPanel : Window
             _ = Dispatcher.BeginInvoke(ApplyColors);
     }
 
+    /// <summary>Atualiza as chaves dinâmicas de PanelStyles.xaml sem perder a seleção do usuário.</summary>
     private void ApplyColors()
     {
         bool high = SystemParameters.HighContrast;
@@ -1159,7 +1182,7 @@ internal sealed class CheatPanel : Window
     {
         Show();
         const uint noMove = 0x0002, noSize = 0x0001, noActivate = 0x0010;
-        // Showing the window can change its Z order. Reassert it without taking keyboard focus.
+        // Exibir a janela pode mudar sua ordem de sobreposição. Reposicione sem ativar o teclado.
         _ = Native.SetWindowPos(Handle, new nint(-1), 0, 0, 0, 0, noMove | noSize | noActivate);
     }
 

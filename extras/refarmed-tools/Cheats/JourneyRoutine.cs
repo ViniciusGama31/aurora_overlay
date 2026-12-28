@@ -23,6 +23,7 @@ internal static class JourneyRoutine
         new(2,0x5C,"trufa","Procure na montanha. Confira se já consegue chegar até ela."),
         new(2,0x5F,"erva verde","Perto da fonte termal e da casa de Gotz.")
     ];
+    // Os grupos reúnem as variantes aceitas pelas regras de coleta na mão e, no caso do minério, de envio.
     private static readonly int[] Ore = [0x60,0x61,0x62,0x7A,0x7B,0x7C];
     private static readonly int[] Eggs = [0x122,0x123,0x124,0xE8];
 
@@ -37,6 +38,7 @@ internal static class JourneyRoutine
         if (h.Date != JourneyHistory.DayIndex(s.Year,s.Season,s.Day) || h.FarmToken!=s.FarmToken) return false;
         if (h.Minute!=s.Minute || h.Minute is <0 or >=1440) return false;
         bool changed=false;
+        // Seen registra que houve trabalho no dia. Mark registra a conclusão e preserva marcações anteriores.
         void Seen(string key) => changed |= h.TodayObserved.Add(key);
         void Mark(string key, string label)
         {
@@ -47,6 +49,7 @@ internal static class JourneyRoutine
             h.AutoGoals.Add(id);
             changed=true;
         }
+        // Só reabra conclusões automáticas. A confirmação manual do jogador continua valendo.
         void Reopen(string key)
         {
             string id=DayKey(h,key);
@@ -54,6 +57,7 @@ internal static class JourneyRoutine
             h.Done.Remove(id);
             changed=true;
         }
+        // Um terreno vazio já pode ter zero pendências. Exija evidência de canteiros ou atividade no dia.
         if(s.ToWater>0) { Seen("water"); Reopen("water"); }
         if(s.ToWater==0 && (h.TodayObserved.Contains("water") || s.Values.GetValueOrDefault("watered")>0))
             Mark("water","Rega externa em dia");
@@ -61,6 +65,8 @@ internal static class JourneyRoutine
         if(s.ToHarvest==0 && h.TodayObserved.Contains("harvest"))
             Mark("harvest","Sem colheita madura restante");
 
+        // Com contadores de surgimento disponíveis, a tarefa exige recolher todas as unidades daquele
+        // produto.
         foreach (var item in Wild.Where(i=>i.Season==s.Season))
         {
             int total=s.Values.GetValueOrDefault("spawn:"+item.Item);
@@ -83,6 +89,8 @@ internal static class JourneyRoutine
         {
             int area=s.Values.GetValueOrDefault("area",-1);
             bool sameArea=area>0 && p.Values.GetValueOrDefault("area")==area;
+            // O item precisa surgir na mão e aumentar a contagem na mochila sem reduzir o estoque guardado.
+            // Exigir a mesma área evita interpretar a entrada em outro mapa como coleta.
             bool Picked(int id) => sameArea && s.Values.GetValueOrDefault("inHand")==id &&
                 p.Values.GetValueOrDefault("inHand")!=id &&
                 s.Bag.GetValueOrDefault(id)>p.Bag.GetValueOrDefault(id) &&
@@ -94,6 +102,7 @@ internal static class JourneyRoutine
             if(s.Facts.GetValueOrDefault("inMine") && p.Facts.GetValueOrDefault("inMine") && Ore.Any(Picked))
                 Mark("mine","Obter minério na mina");
             if(!s.Values.ContainsKey("eggsLeft") && area is 1 or 4 && Eggs.Any(Picked)) Mark("eggs","Recolher ovos");
+            // A queda da quantidade de lã só é evidência de tosquia quando o tamanho do rebanho se mantém.
             if(s.Values.GetValueOrDefault("woolSheep",-1)==0 && p.Values.GetValueOrDefault("woolSheep")>0 &&
                 s.Values.GetValueOrDefault("sheep")>0 && s.Values["sheep"]==p.Values.GetValueOrDefault("sheep") &&
                 area is 1 or 5 && sameArea)
@@ -122,6 +131,7 @@ internal static class JourneyRoutine
                 if(Wild.Any(i=>i.Season==s.Season && Sent(i.Item))) Mark("shipWild","Enviar coleta da estação");
             }
         }
+        // Ausência de leitura mantém a situação anterior. Um indicador explicitamente falso permite reabrir.
         foreach(var t in List(h,s))
         {
             if (t.Evidence is not string flag || !s.Facts.TryGetValue(flag,out bool complete)) continue;
@@ -143,6 +153,7 @@ internal static class JourneyRoutine
     {
         int Count(string key)=>s.Values.GetValueOrDefault(key);
         bool Tool(int id)=>Count("tool-id:"+id)>0;
+        // Preserve a tarefa na lista depois de concluída, mesmo quando a condição que a criou desapareceu.
         bool Was(string key)=>h.TodayObserved.Contains(key) || h.Done.ContainsKey(DayKey(h,key));
         if(Count("dog")>0)
         {
@@ -179,6 +190,8 @@ internal static class JourneyRoutine
             if(Tool(28)) yield return new("barnBrush","Escovar o rebanho","Cuide de cada animal do celeiro.",47,"barnBrushed",true);
             if(Count("milkCows")>0 && Tool(26) || Was("milk"))
                 yield return new("milk","Ordenhar as vacas","Use a ordenhadeira nas vacas aptas a produzir.",22,"cowsMilked");
+            // Com a regra de proteção de lã do port, a recomendação de reserva substitui a tosquia no
+            // período.
             if(s.Options.FestivalWool && s.Season==2 && s.Day is >=14 and <=21 && Count("sheep")>0)
                 yield return new("protectWool","Reservar lã para o festival",
                     "De 14 a 21 de outono os duendes preservam a lã. Evite tosquiar a ovelha que vai competir.",22);
@@ -203,6 +216,7 @@ internal static class JourneyRoutine
 
         foreach(var item in Wild.Where(i=>i.Season==s.Season))
         {
+            // Zero indica ausência confirmada. Sem contagem conhecida (-1), sugira recolher uma unidade.
             int total=s.Values.GetValueOrDefault("spawn:"+item.Item,-1);
             if(total==0 && !Was("pick/"+item.Item)) continue;
             int amount=s.Values.GetValueOrDefault("picked:"+item.Item,-1);
@@ -233,6 +247,7 @@ internal static class JourneyRoutine
         {
             string key=DayKey(h,item.Key);
             bool auto=h.AutoGoals.Contains(key) && h.IsDone(key);
+            // A tempestade adia a recomendação sem apagar confirmações da rotina.
             bool storm=s.Weather is 3 or 4;
             string text=item.Reason;
             if(storm) text+=" Tempestade. Adie o que exigir sair de casa.";

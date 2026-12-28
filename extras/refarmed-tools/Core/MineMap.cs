@@ -4,7 +4,21 @@ namespace Refarmed.Tools;
 
 /// <summary>Estado observado na grade informativa. Uma posição escavável indica uma oportunidade, sem prever
 /// o prêmio.</summary>
-public enum MineTile { Unknown, Barren, TryDigging, Dug, Downstairs, Upstairs }
+public enum MineTile
+{
+    /// <summary>A geometria não permite recomendar ou descartar a escavação.</summary>
+    Unknown,
+    /// <summary>Borda, região da entrada ou célula cuja geometria impede a exploração.</summary>
+    Barren,
+    /// <summary>É possível cavar aqui. A indicação por si só não prevê o achado.</summary>
+    TryDigging,
+    /// <summary>Posição registrada como já escavada neste andar.</summary>
+    Dug,
+    /// <summary>Descida já revelada no estado do andar atual.</summary>
+    Downstairs,
+    /// <summary>Posição de entrada determinada pela escada do andar anterior.</summary>
+    Upstairs
+}
 
 /// <summary>Retrato do andar em ordem de linha. A posição do jogador pode ficar ausente durante
 /// deslocamentos.</summary>
@@ -14,12 +28,22 @@ public sealed record MineMapSnapshot(int Floor, int? PlayerCell, MineTile[] Tile
 /// minimapa.</summary>
 public static class MineMap
 {
+    /// <summary>Lado da grade quadrada e número de andares suportados pelo formato
+    /// atual.</summary>
     public const int Size = 10;
+    /// <summary>Quantidade de registros de escavação de cada andar.</summary>
     public const int CellCount = Size * Size;
+    /// <summary>Início do bloco que contém o andar, a entrada e o histórico de
+    /// escavações.</summary>
     public const int StateAddress = SceneCheats.MineFloor;
+    /// <summary>Bytes do bloco completo, incluindo a palavra de transição no deslocamento
+    /// 0x400.</summary>
     public const int StateSize = 0x404;
+    /// <summary>Endereço inicial da tabela de referências à geometria do cenário.</summary>
     public const int GeometryAddress = 0x9E5F8;
     private const int QuadRowStride = 45 * sizeof(uint);
+    /// <summary>Tamanho da leitura até a última célula útil. As linhas físicas têm 45 referências,
+    /// mas só dez são usadas.</summary>
     public const int GeometrySize = (Size - 1) * QuadRowStride + Size * sizeof(uint);
     private const int GridOffset = 22;
     private const int CellWorldSize = 400;
@@ -58,12 +82,14 @@ public static class MineMap
         for (int column = 0; column < Size; column++)
         {
             int cell = row * Size + column;
-            // The game stores each column contiguously. The display uses rows.
+            // A memória agrupa por coluna. Transponha o índice para a ordem de linha do mapa.
             byte recorded = state[GridOffset + layer * CellCount + column * Size + row];
             if (recorded > 2 || (recorded == 2 && ++downstairs > 1))
                 return null;
             bool barren = row is 0 or Size - 1 || column is 0 or Size - 1 ||
                 (layer > 0 && Math.Abs(column - previousColumn) <= 2 && Math.Abs(row - previousRow) <= 2);
+            // Os registros observados prevalecem sobre a geometria. Uma célula sem geometria conhecida
+            // fica incerta.
             tiles[cell] = recorded switch
             {
                 2 => MineTile.Downstairs,
@@ -74,6 +100,8 @@ public static class MineMap
                 _ => MineTile.Unknown
             };
         }
+        // X cresce para a direita e Z no sentido oposto ao das linhas. Não fixe o marcador na borda
+        // ao sair da grade.
         int? player = x is >= -WorldOrigin and < WorldOrigin && z is > -WorldOrigin and <= WorldOrigin
             ? (WorldOrigin - z) / CellWorldSize * Size + (x + WorldOrigin) / CellWorldSize : null;
         return new(floor, player, tiles);

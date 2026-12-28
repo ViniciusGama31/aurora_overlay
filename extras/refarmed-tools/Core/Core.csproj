@@ -1,2 +1,3 @@
 <!-- As regras do jogo e os formatos de dados podem ser testados sem carregar o WPF. -->
+<!-- O destino net10.0 é herdado de Directory.Build.props e compartilhado com Checks. -->
 <Project Sdk="Microsoft.NET.Sdk" />

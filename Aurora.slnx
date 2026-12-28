@@ -1,4 +1,5 @@
 <Solution>
+  <!-- A solução compila os projetos .NET. A camada nativa é compilada à parte por publish.ps1. -->
   <Folder Name="/Aplicativos/">
     <Project Path="extras/refarmed-tools/Cheats/Cheats.csproj" />
     <Project Path="extras/refarmed-tools/SaveEditor/SaveEditor.csproj" />

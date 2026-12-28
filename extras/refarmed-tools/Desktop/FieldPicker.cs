@@ -64,6 +64,7 @@ public sealed class FieldPicker : Grid
         read = reader;
         update = setter;
         error = onError;
+        // Ao trocar de diário, a lista de categorias pode mudar. Preserve a anterior apenas se ainda existir.
         var selected = categories.SelectedItem as string;
         categories.ItemsSource = fields.Select(f => f.Category).Distinct().Prepend("Todas as categorias").ToArray();
         categories.SelectedItem = selected;
@@ -78,6 +79,7 @@ public sealed class FieldPicker : Grid
     {
         var selected = results.SelectedItem;
         var compare = CultureInfo.GetCultureInfo("pt-BR").CompareInfo;
+        // A busca aceita, por exemplo, "coracao" para uma ficha com "coração".
         const CompareOptions rules = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
         results.ItemsSource = fields.Where(field =>
             (categories.SelectedIndex <= 0 || (string?)categories.SelectedItem == field.Category) &&
@@ -101,6 +103,7 @@ public sealed class FieldPicker : Grid
         }
         try
         {
+            // O leitor sinaliza indisponibilidade com null. Zero pode ser um valor válido do campo.
             uint? old = read?.Invoke(field);
             if (old is null)
             {
@@ -126,6 +129,7 @@ public sealed class FieldPicker : Grid
             else
             {
                 number.Visibility = Visibility.Visible;
+                // Quando há um único valor permitido, a ficha representa uma ação de valor fixo.
                 number.Text = field.Rule == LiveRule.Clock ? currentLabel :
                     (field.Minimum == field.Maximum ? field.Minimum : old.Value).ToString();
                 number.IsReadOnly = field.Minimum == field.Maximum;
@@ -159,6 +163,7 @@ public sealed class FieldPicker : Grid
                 value = choice.Value;
             else if (!uint.TryParse(number.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value))
                 throw new System.IO.InvalidDataException("Digite um número inteiro dentro do intervalo.");
+            // A conversão verifica o formato. O destino ainda precisa validar limites e campos dependentes.
             update?.Invoke(field, value);
             Refresh();
         }

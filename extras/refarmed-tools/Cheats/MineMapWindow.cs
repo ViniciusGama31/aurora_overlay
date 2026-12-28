@@ -24,6 +24,7 @@ internal sealed class MineMapWindow : Window
     private MineExactLayout? displayedExact;
     private bool displayedStopping;
 
+    /// <summary>Cria uma grade passiva com células reutilizáveis para atualizar só os marcadores alterados.</summary>
     internal MineMapWindow()
     {
         Title = "Minimapa da mina";
@@ -41,6 +42,8 @@ internal sealed class MineMapWindow : Window
         bool highContrast = SystemParameters.HighContrast;
         foreground = highContrast ? SystemColors.WindowTextBrush : DesktopUi.Brush("#F7F2DE");
         playerBorder = highContrast ? SystemColors.HighlightBrush : DesktopUi.Brush("#FFE2A0");
+        // Estas paletas usam os índices de MineTile e dos resultados do sorteio.
+        // Os símbolos e as descrições continuam legíveis mesmo sem diferenciação por cor.
         tileColors = highContrast ? Enumerable.Repeat(SystemColors.WindowBrush, 6).ToArray() :
             [DesktopUi.Brush("#333B38"), DesktopUi.Brush("#454B45"), DesktopUi.Brush("#365A43"),
              DesktopUi.Brush("#594A3E"), DesktopUi.Brush("#365C67"), DesktopUi.Brush("#4A5171")];
@@ -72,6 +75,7 @@ internal sealed class MineMapWindow : Window
                 VerticalAlignment = VerticalAlignment.Center
             };
             var cell = new Border { Margin = new Thickness(1), CornerRadius = new CornerRadius(2), Child = label };
+            // A primeira linha e a primeira coluna são os eixos. O vetor do jogo começa em zero.
             Grid.SetRow(cell, i / MineMap.Size + 1);
             Grid.SetColumn(cell, i % MineMap.Size + 1);
             cells[i] = cell;
@@ -96,6 +100,8 @@ internal sealed class MineMapWindow : Window
     /// <summary>Apresenta o minimapa quando o espaço visível da janela permite ler a grade.</summary>
     internal void Present(nint game, MineMapSnapshot map, MineExactLayout? exact = null, bool stopping = false)
     {
+        // Durante a troca de andar a leitura do terreno pode chegar antes da nova grade.
+        // Até que os andares coincidam, exiba apenas o terreno.
         if (exact?.Floor != map.Floor)
             exact = null;
         var origin = new Native.Point();
@@ -139,6 +145,7 @@ internal sealed class MineMapWindow : Window
         }
     }
 
+    /// <summary>Identifica uma coluna por letra ou uma linha por número na borda da grade.</summary>
     private void AddGridLabel(Grid grid, int row, int column, string text)
     {
         var label = new TextBlock
@@ -171,6 +178,8 @@ internal sealed class MineMapWindow : Window
         {
             bool player = i == map.PlayerCell;
             var loot = LootAt(exact, i);
+            // Ao andar, a posição antiga também precisa perder a borda. Mudar de mina invalida
+            // todos os símbolos, pois os mesmos índices podem indicar outros materiais.
             if (!changedMine && displayed is not null && displayed.Tiles[i] == map.Tiles[i] && (i == displayed.PlayerCell) == player &&
                 LootAt(displayedExact, i) == loot)
                 continue;
@@ -197,12 +206,15 @@ internal sealed class MineMapWindow : Window
     /// </summary>
     private (string Symbol, string Name, Brush Fill) Marker(MineTile tile, MineExactCell loot, bool winter)
     {
+        // A previsão só se aplica ao chão ainda disponível. O terreno lido prevalece
+        // ao revelar uma escada ou depois que a célula foi cavada.
         if (tile == MineTile.TryDigging)
         {
             if (loot == MineExactCell.Downstairs)
                 return ("↓", "Escada para descer", tileColors[(int)MineTile.Downstairs]);
             if (loot < (MineExactCell)MineExactLayout.LootSlotCount)
             {
+                // Na mina de inverno os códigos representam outra tabela de achados.
                 var (symbol, name) = winter ? ((int)loot switch
                 {
                     1 => ("P", "Pedra"),

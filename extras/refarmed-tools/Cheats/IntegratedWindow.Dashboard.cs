@@ -9,7 +9,9 @@ namespace Refarmed.Tools.Cheats;
 // Disposição para uma segunda tela. Os controles continuam ligados às mesmas ações do modo integrado.
 internal sealed partial class IntegratedWindow
 {
+    /// <summary>Indica que o Aurora ocupa seu próprio monitor e não precisa reservar uma área para a partida.</summary>
     internal bool IsDashboard { get; private set; }
+    /// <summary>Solicita a volta ao modo integrado pelo mesmo fluxo de validação do launcher.</summary>
     internal Action? SwitchDisplay { get; set; }
 
     private readonly StackPanel dashboardHeader = new();
@@ -32,8 +34,8 @@ internal sealed partial class IntegratedWindow
     private Action? completeAction;
     private Action? suggestionAction;
 
-    // Keep the original control tree mounted. The selected tab, in-progress editor,
-    // scroll position and tracked villagers belong to the session, not the display.
+    // Preserve a árvore visual entre os dois modos. A aba selecionada, o editor em andamento,
+    // a rolagem e os cartões de moradores pertencem à sessão.
     /// <summary>Alterna a composição visual respeitando a hierarquia única de cada elemento WPF.</summary>
     internal void SetDashboard(bool enabled)
     {
@@ -64,6 +66,7 @@ internal sealed partial class IntegratedWindow
         FitDashboard();
     }
 
+    /// <summary>Limita a uma linha os textos das faixas fixas para preservar o espaço da ferramenta ativa.</summary>
     private static TextBlock DashboardLine(string value, double size)
     {
         var text = Label(value, size);
@@ -74,6 +77,7 @@ internal sealed partial class IntegratedWindow
         return text;
     }
 
+    /// <summary>Agrupa o ícone e o título mantendo a mesma hierarquia nas faixas do dashboard.</summary>
     private static FrameworkElement Badge(string icon, string title, double size)
     {
         var badge = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -119,6 +123,7 @@ internal sealed partial class IntegratedWindow
         agenda.Children.Add(Badge("navigation/strategies", "Jornada", 19));
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         actions.Children.Add(Button("Detalhes", () => navigate("Recomendação")));
+        // O botão persiste durante a sessão. Consulte a ação atual no clique, sem capturar a primeira tarefa.
         completeTask.Click += (_, _) => completeAction?.Invoke();
         completeTask.Tag = true;
         completeTask.IsEnabled = completeAction != null;
@@ -169,6 +174,8 @@ internal sealed partial class IntegratedWindow
     private void FitDashboard()
     {
         FitMap();
+        // A altura e a largura têm efeitos distintos. Uma tela larga e baixa pode mostrar
+        // as nove abas lado a lado e ainda precisar de faixas compactas.
         bool compact = IsDashboard && (ActualHeight < 960 || ActualWidth < 810);
         bool wide = IsDashboard && ActualWidth >= 860;
         root.Margin = new Thickness(compact ? 6 : 13);
@@ -211,6 +218,7 @@ internal sealed partial class IntegratedWindow
     {
         if (journeyTask.Text != title)
         {
+            // Se o título mudou entre pressionar e soltar, o clique anterior não deve concluir a nova tarefa.
             if (completeTask.IsMouseCaptured)
                 completeTask.ReleaseMouseCapture();
             journeyTask.Text = title;
@@ -241,7 +249,7 @@ internal sealed partial class IntegratedWindow
     /// <summary>Atualiza os botões de ação rápida sem trocar a aba principal.</summary>
     internal void DashboardFavorites(IReadOnlyList<(string Text, bool Active, bool Enabled, Action Click)> items)
     {
-        // Keep each button stable across polling ticks, including while the mouse is down.
+        // Reaproveite os botões entre leituras para preservar um clique em andamento.
         if (favorites.Children.Count != items.Count)
         {
             foreach (Button previous in favorites.Children)
@@ -273,6 +281,7 @@ internal sealed partial class IntegratedWindow
                 button.Tag = item.Active;
             }
             button.IsEnabled = item.Enabled;
+            // O único evento registrado acima consulta este campo. Limpe a ação ao desabilitar o favorito.
             button.CommandParameter = item.Enabled ? item.Click : null;
         }
     }

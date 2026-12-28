@@ -9,8 +9,7 @@ using Refarmed.Tools.Desktop;
 
 namespace Refarmed.Tools.Cheats;
 
-// Miniatura e mapa ampliado compartilham a amostra atual e preservam a ferramenta em edição ao alternar a
-// exibição.
+// A miniatura e o mapa ampliado compartilham a amostra sem desmontar a ferramenta em edição.
 internal sealed partial class IntegratedWindow
 {
     private readonly FarmBoard overview=new(true) { Width=84,Height=60,Cursor=Cursors.Hand };
@@ -24,16 +23,21 @@ internal sealed partial class IntegratedWindow
     private string? animal;
     private int square=-1;
     private bool safeNight;
+    /// <summary>Preferência local dos avisos de abrigo, independente dos ajustes do jogo.</summary>
     private static string NoticePath=>Path.Combine(DesktopUi.Storage,"mapa-avisos.txt");
     private bool notices=true;
     private Button noticeButton=null!;
+    /// <summary>Indica se o mapa ampliado ocupa a lateral e deve bloquear a troca automática de aba.</summary>
     internal bool MapOpen=>mapPage.Visibility==Visibility.Visible;
+    /// <summary>Converte o minuto da leitura do terreno em hora e minuto para a legenda do mapa.</summary>
     private static string At(int time)=>$"{time/60:00}:{time%60:00}";
+    /// <summary>Retira linhas vazias do leiaute e evita atualizar o texto quando o conteúdo permanece igual.</summary>
     private static void WriteLine(TextBlock line,string value)
     {
         if(line.Text!=value) line.Text=value;
         line.Visibility=value.Length==0 ? Visibility.Collapsed:Visibility.Visible;
     }
+    /// <summary>Envolve os resumos e a ficha de seleção no mesmo cartão visual.</summary>
     private static Border PanelCard(UIElement child, Brush background) => new()
     {
         Background=background,CornerRadius=new CornerRadius(9),Padding=new Thickness(6,3,6,3),
@@ -45,7 +49,7 @@ internal sealed partial class IntegratedWindow
     private readonly StackPanel details=new();
     private readonly TextBlock mapLegend=Label("P jogador   D cão   C cavalo   G galinha\nV vaca   O ovelha   B cesta\n\nNúmero agrupa animais. Clique de novo para alternar. Relógio indica última posição.\n\nTraço vermelho para regar, ponto azul para regado e quadrado dourado para colher. Selecione a célula para conferir.",14,Brushes.Wheat);
 
-    // The game viewport never participates in a map resize.
+    // A mudança de tamanho do mapa preserva o espaço reservado à janela do jogo.
     /// <summary>Adapta o quadro e os detalhes à largura e à altura disponíveis para o mapa.</summary>
     private void FitMap()
     {
@@ -53,6 +57,7 @@ internal sealed partial class IntegratedWindow
         bool wide=IsDashboard && ActualWidth>=810;
         var brand=(DockPanel)titlePlaque.Child;
         bool inline=!IsDashboard && ActualWidth>=940;
+        // O cartão tem um único pai no WPF. Remova-o da área anterior antes de encaixá-lo na outra.
         if (inline && summaryCard.Parent!=brand)
         {
             sideGrid.Children.Remove(summaryCard);
@@ -123,6 +128,7 @@ internal sealed partial class IntegratedWindow
             item.FontSize=13;
             item.Padding=new Thickness(1,3,1,3);
             item.Click+=(_,_)=>{
+                // A máscara é exclusiva do mapa ampliado. A miniatura continua exibindo todas as camadas.
                 board.VisibleLayers^=key;
                 bool on=board.VisibleLayers.HasFlag(key);
                 item.Tag=on; item.Content=(on?"✓ ":"+ ")+caption;
@@ -160,11 +166,13 @@ internal sealed partial class IntegratedWindow
         var host=new Grid();
         mapPage.Background=new SolidColorBrush(Color.FromRgb(55,33,21));
 
+        // A segunda camada cobre a primeira. Voltar apenas a oculta e preserva os campos e a rolagem.
         host.Children.Add(sideGrid);
         host.Children.Add(mapPage);
         side.Child=host;
     }
 
+    /// <summary>Mostra no botão qual ação está disponível de acordo com o estado dos avisos da fazenda.</summary>
     private void SetNoticeTitle()=>noticeButton.Content=notices ? "✓ Avisos de clima e fim do dia · desativar" : "Ativar avisos de clima e fim do dia";
     /// <summary>
     /// Persiste a preferência dos alertas de clima e fim de dia sem modificar opções da partida.
@@ -183,7 +191,7 @@ internal sealed partial class IntegratedWindow
         { noticeButton.Content="Não foi possível salvar. Tentar novamente"; }
     }
 
-    /// <summary>Alterna a visualização ampliada sobre o conteúdo da ferramenta atual.</summary>
+    /// <summary>Exibe o mapa ampliado desde o início e mantém a ferramenta anterior por baixo dele.</summary>
     internal void ShowFarmMap()
     {
         mapPage.Visibility=Visibility.Visible;
@@ -193,6 +201,7 @@ internal sealed partial class IntegratedWindow
     /// <summary>Atualiza a miniatura e só recompõe os detalhes quando a página do mapa estiver aberta.</summary>
     internal void UpdateSurvey(FarmSurvey? current,bool noWildDog=false)
     {
+        // Uma mesma chave de animal ou posição pode ter outro significado em uma nova partida ou data.
         if(overview.Sample?.Identity!=current?.Identity || overview.Sample?.Date!=current?.Date)
         {
             square=-1;
@@ -227,8 +236,10 @@ internal sealed partial class IntegratedWindow
     private string Warning(FarmSurvey s)
     {
         if(!notices) return "";
+        // A checagem de abrigo se aplica às aves, vacas e ovelhas que estão no exterior.
         int outCount=s.Animals.Count(a=>a.Area==1 && a.Species is FarmSpecies.Cow or FarmSpecies.Sheep or FarmSpecies.Hen);
         if(outCount==0) return "";
+        // Madrugada anterior às 6h ainda conta como fim do dia iniciado na manhã anterior.
         bool late=FarmTrail.Order(s.Minute)>=18*60;
         string weather=s.Tomorrow switch { 1=>"Chuva",2=>"Neve",3=>"Furacão",4=>"Nevasca",_=>"" };
         if(!late && weather=="") return "";
@@ -267,6 +278,7 @@ internal sealed partial class IntegratedWindow
             $"{field.Tiles.Count(t=>t.Cover==GroundCover.Free)} livres · {field.Tiles.Count(t=>t.Cover==GroundCover.Pasture)} de pasto pronto")+
             "\n"+s.Basket);
         WriteLine(mapRisk,Warning(s));
+        // Só recrie a lista quando mudar o conjunto de chaves. Posição e cuidados atualizam os botões existentes.
         if(s.Animals.Count!=animalButtons.Count || s.Animals.Any(p=>!animalButtons.ContainsKey(p.Key)))
         {
             animalList.Children.Clear();

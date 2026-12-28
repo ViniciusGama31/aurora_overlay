@@ -3,8 +3,7 @@ using System.Windows.Controls;
 
 namespace Refarmed.Tools.Cheats;
 
-// Controles flutuantes do modo clássico para busca, localização de moradores e acompanhamento externo do
-// campo.
+// No modo clássico, a pesquisa recebe o foco e os cartões de aldeão e cultivo são passivos.
 internal sealed partial class Companion
 {
     private FarmOverlayWindow? villagerCard, farmWindow, villagerSearch;
@@ -12,6 +11,7 @@ internal sealed partial class Companion
     private CropGrid? cropGrid;
     private Villager? selectedVillager;
     private bool showVillager, showFarm;
+    // Uma pausa já existente pertence ao jogador. A busca só pode desfazer a que ela própria solicitou.
     private bool searchOwnsPause;
     private GameSession? searchSession;
     private (GameSession Session, ulong Frame)? pendingSearchResume;
@@ -48,6 +48,7 @@ internal sealed partial class Companion
                 StopCompanionOverlays();
                 game?.Dispose();
                 game = null;
+                // Consultar os cartões por atalho não exige abrir uma sessão com permissão de escrita.
                 game = new GameSession(foreground, Executable, profiles.Resolve(Executable), readOnly: true);
             }
             var target = game;
@@ -92,6 +93,7 @@ internal sealed partial class Companion
                     throw new InvalidOperationException("Não foi possível pausar para buscar um aldeão.");
                 searchOwnsPause = true;
             }
+            // O F7 é assíncrono. Depois de cada espera confirme a sessão antes de consultar o quadro.
             for (int attempt = 0; attempt < 10; attempt++)
             {
                 if (shuttingDown || target != game || !target.Alive)
@@ -116,7 +118,7 @@ internal sealed partial class Companion
                     return;
                 }
             }
-            // If F7 is configured to leave time running, restore only the menu opened by this overlay.
+            // O F7 pode estar configurado para deixar o tempo correr. Feche apenas o menu aberto pela busca.
             if (searchOwnsPause && target.F7Open)
                 _ = Native.SendF7(target.Window);
             searchOwnsPause = false;
@@ -153,6 +155,7 @@ internal sealed partial class Companion
                         _ = Native.SendF7(target.Window);
                     else
                     {
+                        // A janela de busca ainda está sendo fechada. Adie a retomada até o jogo receber o foco.
                         pendingSearchResume = (target, target.Frame);
                         resumeAttempts = 0;
                         nextResumeAttempt = 0;
@@ -180,6 +183,8 @@ internal sealed partial class Companion
         }
         if (pendingSearchResume is { } pending)
         {
+            // Um avanço de quadro ou troca de sessão invalida a retomada. Enviar outro F7
+            // nesse caso poderia pausar uma partida que já voltou a rodar.
             if (pending.Session != game || !pending.Session.Alive ||
                 !pending.Session.F7Paused || pending.Session.Frame != pending.Frame)
                 pendingSearchResume = null;
@@ -208,6 +213,7 @@ internal sealed partial class Companion
         long now = Environment.TickCount64;
         if (now < nextCompanionRefresh)
             return;
+        // Limite a quatro consultas por segundo. As verificações de foco e de retomada continuam acima.
         nextCompanionRefresh = now + 250;
         if (showVillager && selectedVillager is { } person)
             PresentVillager(target, person);

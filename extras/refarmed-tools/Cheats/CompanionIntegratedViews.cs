@@ -8,8 +8,7 @@ using CheatEffect = Refarmed.Tools.Cheats.Effect;
 
 namespace Refarmed.Tools.Cheats;
 
-// Construção das abas do Aurora e sincronização entre rascunhos dos editores, leituras válidas e botões de
-// ação.
+// As abas possuem controles temporários. Os rascunhos e a seleção dos aldeões sobrevivem à navegação.
 internal sealed partial class Companion
 {
     private TextBlock? pageSummary, exactSummary, fieldSummary;
@@ -30,6 +29,7 @@ internal sealed partial class Companion
     private string integratedCheatQuery = "";
     private string? integratedCheatCategory;
     private uint editValue;
+    // Bridge indica se o botão também depende da confirmação pela camada Vulkan.
     private readonly List<(Button Control, bool Bridge)> integratedWriteButtons = new();
 
     /// <summary>
@@ -108,6 +108,7 @@ internal sealed partial class Companion
         pageSummary = Label("Aguardando a partida…", 15);
         body.Children.Add(pageSummary);
         homeStats = new UniformGrid { Columns = 2, Visibility = Visibility.Collapsed };
+        // A ordem dos ícones acompanha os quatro índices de homeValues em ReadIntegratedData.
         foreach (var icon in new[] { "clock", "coin", "heart", "watering_can" })
         {
             var stat = new DockPanel();
@@ -126,6 +127,7 @@ internal sealed partial class Companion
         if (entries.Length == 0)
             body.Children.Add(Label("Adicione cheats aos favoritos pelo catálogo."));
         HomeGroup(body, entries);
+        // Exclua dos atalhos padrão os comandos que o jogador já destacou como favoritos.
         var quick = PanelCatalog.QuickAccess.Except(entries).ToArray();
         if (quick.Length > 0)
             body.Children.Add(Label("Acesso rápido", 20));
@@ -162,6 +164,7 @@ internal sealed partial class Companion
             count.Text = rows.Length == 0 ? "Sem resultados. Limpe os filtros ou altere a busca." :
                 $"{rows.Length} {(rows.Length == 1 ? "resultado" : "resultados")} · clique para editar";
             results.Visibility = rows.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            // Role até a ficha sem selecioná-la. Alterar SelectedItem abriria novamente o editor.
             if (rows.Length > 0)
                 results.ScrollIntoView(rows.FirstOrDefault(r => r.Entry.Id == lastCatalogId) ?? rows[0]);
         }
@@ -172,6 +175,7 @@ internal sealed partial class Companion
         var filter = Button(FilterCaption(), () =>
         {
             bool open = categoryPanel.Visibility != Visibility.Visible;
+            // Limpe a seleção ao reabrir para que escolher a mesma categoria também dispare o evento.
             if (open)
                 ((ListBox)categoryPanel.Children[0]).SelectedIndex = -1;
             if (open && keyboard is not null)
@@ -291,6 +295,7 @@ internal sealed partial class Companion
                 RunIntegrated(RefreshIntegratedData);
             }, 110);
             editor.Children.Add(fields);
+            // A seleção inicial também chama RenderField. Centralize ali a montagem do subeditor.
             fields.SelectedIndex = Math.Max(0, Array.FindIndex(entry.Fields.ToArray(), f => f.Address == selectedFields.GetValueOrDefault(entry.Id)));
         }
         else
@@ -312,9 +317,12 @@ internal sealed partial class Companion
         selectedFields[entry.Id] = field.Address;
         var key = (entry.Id, field.Address);
         void Draft(uint value) => fieldDrafts[key] = editValue = value;
+        // Priorize a edição atual, depois o valor salvo no atalho e por último o padrão da ficha.
         editValue = fieldDrafts.GetValueOrDefault(key, existing?.Value ?? field.Maximum);
         if (field.Address==Catalog.Weather)
         {
+            // A previsão depende do dia em curso. Comece sem escolha válida até a leitura da partida,
+            // evitando reaplicar o clima editado em outro dia.
             editValue=uint.MaxValue;
             RunIntegrated(()=>
             {
@@ -328,6 +336,7 @@ internal sealed partial class Companion
         }
         if (field.Rule == LiveRule.Clock)
         {
+            // Um valor além do último minuto do dia não é uma hora válida. Sem leitura, comece às 6h.
             if ((!fieldDrafts.ContainsKey(key) && existing is null) || editValue >= 1440)
                 editValue = CurrentClock() ?? 360;
             AddClockPicker(editor, editValue, Draft);
@@ -425,6 +434,7 @@ internal sealed partial class Companion
             });
             editor.Children.Add(Button("Congelar no horário atual", () =>
             {
+                // Nulo instrui o efeito a manter o horário encontrado na partida. Zero significa meia-noite.
                 settings = settings with { ClockMinute = null };
                 mode.Text = "Congelar no horário atual";
                 Change(settings);
@@ -480,6 +490,7 @@ internal sealed partial class Companion
             ores[ore] = Button(name, () => RunIntegrated(() => Save(mine with { Ores = mine.Ores ^ ore })));
             body.Children.Add(ores[ore]);
         }
+        // As duas pontas do intervalo são inclusivas. O ajuste de uma delas nunca atravessa a outra.
         body.Children.Add(Button("Primeiro andar +", () => RunIntegrated(() => Save(mine with { First = Math.Min(mine.Last, mine.First + 1) }))));
         body.Children.Add(Button("Primeiro andar −", () => RunIntegrated(() => Save(mine with { First = Math.Max(1, mine.First - 1) }))));
         body.Children.Add(Button("Último andar +", () => RunIntegrated(() => Save(mine with { Last = Math.Min(10, mine.Last + 1) }))));
@@ -510,6 +521,7 @@ internal sealed partial class Companion
             {
                 var chord = new Native.KeyChord(letter, Native.ShortcutModifiers.LeftControl |
                     (shift ? Native.ShortcutModifiers.Shift : Native.ShortcutModifiers.None));
+                // Uma busca pode ocultar o valor anterior. Exija que a opção ainda esteja selecionada na lista filtrada.
                 if (fieldChoices is { SelectedItem: null })
                     throw new InvalidOperationException("Escolha um resultado antes de configurar o atalho.");
                 SaveBinding(entry, address, value(), chord);
@@ -632,6 +644,7 @@ internal sealed partial class Companion
             changed(selected);
         }
         var hours = new UniformGrid { Columns = 2 };
+        // Somar um dia menos o intervalo evita subtração negativa em uint ao passar pela meia-noite.
         hours.Children.Add(Button("− 1 hora", () => Choose((selected + 1380) % 1440)));
         hours.Children.Add(Button("+ 1 hora", () => Choose((selected + 60) % 1440)));
         body.Children.Add(hours);
@@ -660,6 +673,7 @@ internal sealed partial class Companion
     /// <summary>Monta a consulta ao guia preservando busca e seção ao mudar de ferramenta.</summary>
     private void ShowIntegratedGuide(StackPanel body, GuideSection section)
     {
+        // A aba de entrada separa as consultas de Guia e Presentes. Cada seção lembra sua última ficha.
         var selected = guideSections.GetValueOrDefault(section, section);
         var output = Label("");
         var results = List(Array.Empty<object>(), item =>
@@ -733,6 +747,7 @@ internal sealed partial class Companion
                 rows.Children.Add(Label("Nenhum aldeão encontrado."));
             RefreshPicker();
         }
+        // O botão de remover no rodapé usa esta ação para atualizar a lista aberta sem apagar a busca.
         refreshVillagerPicker = RefreshPicker;
         AddVirtualKeyboard(body, text => Search(villagersQuery = text), villagersQuery, () => dashboardManualSearch = true);
         body.Children.Add(rows);
@@ -754,6 +769,7 @@ internal sealed partial class Companion
         RunIntegrated(RefreshIntegratedData);
     }
 
+    /// <summary>Compartilha a seleção do painel com a faixa e faz a remoção seguir o mesmo fluxo do seletor.</summary>
     private void SetVillagerHudSelection() =>
         integrated?.SetVillagerHud(trackedVillagers, villagerHudVisible, ToggleTrackedVillager);
 
@@ -829,6 +845,7 @@ internal sealed partial class Companion
         AddDisplaySettings(body);
         if (liveBindings.Count > 0)
             body.Children.Add(Label("Atalhos dos cheats", 20));
+        // Exiba também os vínculos órfãos. Uma ficha removida do catálogo ainda pode ter uma tecla reservada.
         foreach (var binding in liveBindings.ToArray())
         {
             var entry = PanelCatalog.Entries.FirstOrDefault(x => x.Id == binding.Entry);
@@ -880,6 +897,7 @@ internal sealed partial class Companion
         body.Children.Add(Button("Revalidar instalação", () => _ = LoadProfile()));
     }
 
+    /// <summary>Converte o valor bruto em horário do port, rótulo da escolha ou número formatado.</summary>
     private string FormatField(Field field, uint value) => field.Rule == LiveRule.Clock
         ? PanelCatalog.FormatTime(value, integratedClock24)
         : field.Choices?.FirstOrDefault(c => c.Value == value)?.Label ?? value.ToString("N0");
@@ -962,6 +980,8 @@ internal sealed partial class Companion
         }
         if (target is null)
             return;
+        // Mapa, favoritos e aldeões podem ficar à vista em qualquer aba. Atualize-os antes
+        // das verificações e dos controles específicos da ferramenta aberta.
         var survey = target.ReadSurvey();
         integrated.UpdateSurvey(survey, target.Options.NoWildDog);
         RefreshDashboard(target);
@@ -983,6 +1003,7 @@ internal sealed partial class Companion
             if (fieldSummary is not null)
                 fieldSummary.Text = blocked ?? "Regar apenas os canteiros secos da área externa.";
         }
+        // A sessão já foi validada acima. Aplique as restrições da ponte apenas aos botões que a utilizam.
         foreach (var item in integratedWriteButtons)
             item.Control.IsEnabled = !item.Bridge || blocked is null;
         if (integratedTab == "Início" && pageSummary is not null)
@@ -1009,7 +1030,7 @@ internal sealed partial class Companion
                 uint? undo=target.ForecastUndo(state);
                 if (state!=shownForecast && fieldChoices is { } selector)
                 {
-                    // Update the baseline first: selecting a row also refreshes the panel.
+                    // Atualize primeiro a referência. A seleção da linha dispara outra atualização do painel.
                     shownForecast=state;
                     selector.SelectedItem=field.Choices!.FirstOrDefault(c=>c.Value==state.Tomorrow);
                 }
@@ -1021,13 +1042,12 @@ internal sealed partial class Companion
         {
             bool active = target.Effects.HasFlag(effect.Effect);
             fieldSummary.Text = active ? "✓ Efeito ligado" : "Efeito desligado";
-            // A disponibilidade do jogo e a presença da camada Vulkan são requisitos distintos para cada
-            // botão.
             if (integratedWriteButtons.Count > 0)
                 integratedWriteButtons[0].Control.Content = active ? "Desligar efeito" : "Ligar efeito";
         }
         if (integratedCropGrid is not null && pageSummary is not null)
         {
+            // O mapa geral admite posições históricas, mas a grade de rega exige uma leitura externa atual.
             var farm = survey is { InField:true } ? survey.Field?.Counts : null;
             pageSummary.Text = farm is null ? "Entre na área externa da fazenda." : $"{farm.ToWater} para regar · {farm.ToHarvest} para colher" +
                 (blocked is null ? "" : "\n" + blocked);
@@ -1044,6 +1064,7 @@ internal sealed partial class Companion
                 exactSummary.Text = state?.Message ?? "Modo exato disponível somente pelo launcher com Vulkan.";
             if (exactControl is not null)
             {
+                // Quando a desativação está pendente, a grade vale até sair do andar. Evite reativá-la nesse intervalo.
                 exactControl.IsEnabled = blocked is null && state is { Stopping: false } && (state.CanEnable || state.Active);
                 exactControl.Tag = state?.Active == true;
             }
@@ -1055,6 +1076,7 @@ internal sealed partial class Companion
             for (int index = 0; index < MineMap.CellCount; index++)
             {
                 var block = (TextBlock)integratedMineGrid.Children[index];
+                // O jogador, as escadas visíveis e as casas escavadas têm precedência sobre a previsão de achados.
                 string symbol = map is null ? "·" : map.PlayerCell == index ? "●" : map.Tiles[index] switch
                 {
                     MineTile.Upstairs => "↑", MineTile.Downstairs => "↓", MineTile.Dug => "×",

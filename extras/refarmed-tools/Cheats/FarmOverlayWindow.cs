@@ -20,6 +20,7 @@ internal sealed class FarmOverlayWindow : Window
     private readonly bool passive;
     private (int X, int Y, int W, int H)? bounds;
 
+    /// <summary>Define se a janela serve apenas para leitura ou se permite selecionar um aldeão.</summary>
     internal FarmOverlayWindow(string title, UIElement content, bool passive)
     {
         this.passive = passive;
@@ -45,6 +46,7 @@ internal sealed class FarmOverlayWindow : Window
             SourceInitialized += (_, _) => Native.MakePassiveOverlay(Handle);
     }
 
+    /// <summary>Identificador nativo usado pelo coordenador para conferir a janela em primeiro plano.</summary>
     internal nint Handle => new WindowInteropHelper(this).Handle;
 
     /// <summary>
@@ -58,6 +60,8 @@ internal sealed class FarmOverlayWindow : Window
         if (!Native.TryGetMonitorBounds(game, out var screen))
             screen = new Native.Rect { Left = origin.X, Top = origin.Y, Right = origin.X + client.Right,
                 Bottom = origin.Y + client.Bottom };
+        // As dimensões solicitadas estão em unidades do WPF. A posição final usa pixels
+        // da área cliente convertidos para coordenadas da área de trabalho virtual.
         double scale = Math.Max(96u, Native.GetDpiForWindow(game)) / 96.0;
         int margin = (int)Math.Round(12 * scale);
         int left = Math.Max(origin.X, screen.Left) + margin, top = Math.Max(origin.Y, screen.Top) + margin;
@@ -93,6 +97,7 @@ internal sealed class FarmOverlayWindow : Window
         Keyboard.Focus(box);
     }
 
+    /// <summary>Cria um texto que acompanha as cores do HUD, inclusive com alto contraste ativo.</summary>
     internal static TextBlock Label(string value, double size = 13) => new()
     {
         Text = value, FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = Ink
@@ -125,6 +130,8 @@ internal sealed class FarmOverlayWindow : Window
         }
         search.TextChanged += (_, _) => Refresh();
         matches.MouseDoubleClick += (_, _) => { if (matches.SelectedItem is Villager person) close(person); };
+        // Trate as teclas antes do controle em foco. Enter confirma na própria busca
+        // e a seta para baixo entrega a navegação à lista de resultados.
         window.PreviewKeyDown += (_, key) =>
         {
             if (key.Key == Key.Enter && matches.SelectedItem is Villager person)
@@ -157,6 +164,7 @@ internal sealed class CropGrid : FrameworkElement
     /// <summary>Substitui a amostra usada na renderização da grade de cultivo.</summary>
     internal void SetTiles(FarmTile[]? value)
     {
+        // A leitura pode criar outro vetor com o mesmo conteúdo. Nesse caso evite redesenhar a grade.
         if (tiles == value || tiles is not null && value is not null && tiles.AsSpan().SequenceEqual(value))
             return;
         tiles = value;
@@ -180,6 +188,7 @@ internal sealed class CropGrid : FrameworkElement
             FarmTile tile = tiles[i];
             drawing.DrawRectangle(Soil, null, new Rect(x, y, Math.Max(0, side - 0.55), Math.Max(0, side - 0.55)));
             double centerX = x + side / 2, centerY = y + side / 2;
+            // Uma única forma por célula. A colheita tem prioridade visual sobre o estado de rega.
             if (tile.HasFlag(FarmTile.Ready))
                 drawing.DrawRectangle(Ripe, null, new Rect(centerX - marker, centerY - marker, marker * 2, marker * 2));
             else if (tile.HasFlag(FarmTile.Dry))

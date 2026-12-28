@@ -15,6 +15,8 @@ internal sealed partial class Companion
     private IntegratedWindow? integrated;
     private nint integratedGame;
     private int integratedPid;
+    // Os valores originais servem para sair do Aurora. A geometria em modo janela é capturada
+    // depois de sair da tela cheia e pode mudar durante a troca de monitor.
     private nint originalStyle, windowedStyle;
     private Native.Rect originalBounds, windowedBounds;
     private bool originalFullscreen, expanded, switching, requestIntegrated;
@@ -22,10 +24,12 @@ internal sealed partial class Companion
     private Native.Rect? lastWorkArea;
     private string integratedTab = "Início";
     private long nextIntegratedRefresh;
+    // Uma resposta só pertence a este envio quando a ponte, a sessão e a revisão ainda coincidem.
     private (MineExactSession Session, GameSession Game, uint Revision, Action? Confirm, string Label)? pendingLive;
     private readonly List<LiveBinding> liveBindings = new();
     private Dictionary<Native.Shortcut, Native.KeyChord> combinedBindings = new();
     private readonly Dictionary<Native.Shortcut, LiveBinding> bindingActions = new();
+    /// <summary>Arquivo de atalhos associados a valores, separado das teclas de navegação do painel.</summary>
     private static string LivePreferences => Path.Combine(Refarmed.Tools.Desktop.DesktopUi.Storage, "live-shortcuts.json");
     /// <summary>
     /// Associa uma combinação de teclas à ficha, ao campo de destino e ao valor configurado pelo usuário.
@@ -52,6 +56,7 @@ internal sealed partial class Companion
     /// <summary>Reconstrói o vínculo entre as combinações de teclas e os comandos rápidos disponíveis.</summary>
     private void RebuildBindings()
     {
+        // Reserve primeiro os atalhos de navegação. Ao carregar preferências antigas, ignore combinações duplicadas.
         combinedBindings = new(shortcuts);
         bindingActions.Clear();
         for (int index = 0; index < liveBindings.Count; index++)
@@ -59,6 +64,7 @@ internal sealed partial class Companion
             LiveBinding binding = liveBindings[index];
             if (!binding.Chord.Valid || combinedBindings.Values.Contains(binding.Chord))
                 continue;
+            // Os códigos a partir de 1000 só valem nesta tabela. No arquivo, a identidade é a ficha com o endereço.
             var action = (Native.Shortcut)(1000 + index);
             bindingActions[action] = binding;
             combinedBindings[action] = binding.Chord;
@@ -83,6 +89,7 @@ internal sealed partial class Companion
             File.Move(temporary, LivePreferences, overwrite: true);
         }
         finally { File.Delete(temporary); }
+        // Substitua o mapa de teclas ativo apenas depois da gravação bem-sucedida das preferências.
         liveBindings.Clear();
         liveBindings.AddRange(updated);
         RebuildBindings();
@@ -91,8 +98,8 @@ internal sealed partial class Companion
     /// <summary>Reserva combinações que pertencem ao jogo e não podem acionar uma edição por engano.</summary>
     private bool IsGameChord(Native.KeyChord chord)
     {
-        // The terminal key is consumed by the hook. Modifiers bound as gameplay
-        // buttons still reach the SDL keyboard, so refuse those combinations.
+        // O interceptador consome a tecla final, mas os modificadores chegam ao SDL.
+        // Verifique se o jogador já os associou aos comandos do ReFarmed.
         string ini = Path.Combine(port, "hmbtn.ini");
         if (!File.Exists(ini))
             return false;
@@ -161,6 +168,7 @@ internal sealed partial class Companion
             {
                 integratedGame = foreground;
                 integratedPid = pid;
+                // Capture a configuração inicial antes de qualquer F11 ou remoção de borda, inclusive para desfazer falhas.
                 originalStyle = Native.WindowStyle(foreground);
                 Native.GetWindowRect(foreground, out originalBounds);
                 originalFullscreen = Native.IsFullscreenRect(foreground);
@@ -182,6 +190,8 @@ internal sealed partial class Companion
         }
         if (integratedGame == 0 || switching)
             return;
+        // Acompanhe respostas e histórico mesmo com a moldura oculta. O limite de atualização
+        // de 200 ms abaixo se aplica à interface e não bloqueia o recebimento de confirmações.
         RunIntegrated(PollLive);
         JourneyTick();
         if (closeOnGameFocus && Native.GetForegroundWindow() == integratedGame)
@@ -207,6 +217,7 @@ internal sealed partial class Companion
         }
         if (expanded)
             return;
+        // O jogador também pode acionar o F11 diretamente pelo port. Evite reposicionar essa tela cheia.
         if (Native.IsFullscreenRect(integratedGame))
         {
             expanded = true;
@@ -244,7 +255,7 @@ internal sealed partial class Companion
             throw new InvalidOperationException("Retorne ao jogo para encaixar a janela.");
         windowedStyle = Native.WindowStyle(integratedGame);
         Native.GetWindowRect(integratedGame, out windowedBounds);
-        // SDL remains a top-level window; remove chrome only in its own windowed mode.
+        // A janela SDL permanece independente. Remova a moldura nativa apenas em modo janela.
         Native.ChangeWindowStyle(integratedGame, windowedStyle & ~(nint)0x00CF0000);
         EnsureShell(false);
         integrated!.Show();
@@ -298,12 +309,13 @@ internal sealed partial class Companion
         if (integrated is null || !Native.TryGetMonitorWorkArea(integratedGame, out var workArea))
             return;
         int width = workArea.Right - workArea.Left, height = workArea.Bottom - workArea.Top;
-        // Keep the shell directly below the real game instead of pinning either above other apps.
+        // Posicione a moldura logo atrás da partida na ordem das janelas, sem mantê-las sobre outros aplicativos.
         if (lastWorkArea is not { } previous || previous.Left != workArea.Left || previous.Top != workArea.Top ||
             previous.Right != workArea.Right || previous.Bottom != workArea.Bottom)
         {
             if (!Native.SetWindowPos(integrated.Handle, integratedGame, workArea.Left, workArea.Top, width, height, 0x0010))
                 return;
+            // Conclua a medição do WPF antes de converter a área de jogo em pixels físicos.
             integrated.UpdateLayout();
             lastWorkArea = workArea;
         }
@@ -388,6 +400,7 @@ internal sealed partial class Companion
         if (!Native.IsWindow(integratedGame))
             return;
         integrated?.Hide();
+        // A saída em tela cheia depende do monitor original ainda estar conectado e do jogo estar em foco.
         if (movedGame && originalFullscreen && Native.GetForegroundWindow() == integratedGame &&
             AuroraDisplays.All().FirstOrDefault(d => d.Id == originalMonitorId) is { } original)
         {
@@ -423,6 +436,7 @@ internal sealed partial class Companion
     {
         if (switching)
             return;
+        // O F11 precisa do jogo em primeiro plano. Um segundo pedido permite sair sem forçar essa transição.
         if (!closeOnGameFocus && Native.IsWindow(integratedGame) && Native.GetForegroundWindow() != integratedGame &&
             (originalFullscreen != Native.IsFullscreenRect(integratedGame) || originalFullscreen && movedGame))
         {
@@ -489,6 +503,8 @@ internal sealed partial class Companion
             ToggleDisplay();
             return true;
         }
+        // Atalhos de valor continuam disponíveis com a moldura oculta. Para abrir uma ferramenta,
+        // aguarde a tela do painel ou retorne ao modo integrado.
         if (bindingActions.TryGetValue(shortcut, out var binding))
         {
             ExecuteBinding(binding);
@@ -532,6 +548,8 @@ internal sealed partial class Companion
     {
         if (profile is null || integratedGame == 0)
             return null;
+        // Um cartão clássico pode ter aberto uma conexão somente de leitura. Reabra a sessão
+        // para habilitar os comandos do painel integrado com o perfil validado do executável.
         if (game?.ProcessId == integratedPid && game.Alive && !game.ReadOnly)
             return game;
         game?.Dispose();
@@ -561,6 +579,7 @@ internal sealed partial class Companion
     {
         if (pendingLive is not null)
             throw new InvalidOperationException("Aguarde a confirmação do comando anterior.");
+        // Entradas de verificação não alteram o jogo. Um lote formado apenas por elas dispensa o envio.
         if (batch.Entries.All(x => x.Replacement is null))
         {
             integrated?.SetStatus("O valor já está aplicado.");
@@ -588,6 +607,7 @@ internal sealed partial class Companion
         }
         if (pending.Session.LiveResult(pending.Revision) is not uint result)
             return;
+        // Libere o pedido antes de chamar a confirmação, que pode provocar outra leitura da interface.
         pendingLive = null;
         if (result == 1)
             pending.Confirm?.Invoke();
@@ -627,6 +647,7 @@ internal sealed partial class Companion
             throw new InvalidOperationException("Aguarde a confirmação do comando anterior.");
         if (ExactFor(target) is not { LiveReady: true })
             throw new InvalidOperationException("Inicie o jogo pelo complemento com Vulkan e perfil validado para escritas ao vivo.");
+        // A rega modifica várias células. Invalide a leitura do terreno apenas depois da resposta positiva.
         if (entry == PanelCatalog.OutdoorWater)
         {
             var water = target.PrepareLiveWatering();
@@ -657,6 +678,7 @@ internal sealed partial class Companion
         var request=target.PrepareForecast(field,value,undo);
         SubmitLive(target,request.Batch,undo ? "Previsão restaurada" : "Clima só para amanhã",()=>
         {
+            // Somente aqui a previsão pode ser registrada como aplicada ou desfeita na sessão.
             request.Confirm();
             if (integratedField?.Address==Catalog.Weather && fieldChoices is { } list)
                 list.SelectedItem=field.Choices!.FirstOrDefault(c=>c.Value==target.ReadField(field));

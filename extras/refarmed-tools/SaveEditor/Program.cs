@@ -11,6 +11,7 @@ namespace Refarmed.Tools.SaveEditor;
 /// abrir.</summary>
 internal static class Program
 {
+    /// <summary>Abre a janela na thread STA exigida pelos diálogos do Windows.</summary>
     [STAThread]
     public static void Main(string[] args) => new Application().Run(new EditorWindow(args.FirstOrDefault()));
 }
@@ -31,6 +32,7 @@ internal sealed class EditorWindow : Window
     /// nome.</summary>
     private sealed record CardFile(string Path)
     {
+        /// <summary>Exibe somente o nome do cartão no seletor.</summary>
         public override string ToString() => System.IO.Path.GetFileName(Path);
     }
     private string port = DesktopUi.PortPath();
@@ -39,6 +41,7 @@ internal sealed class EditorWindow : Window
     private DiaryCard? card;
     private Diary? diary;
     private DiaryCard.DiaryData? data;
+    // Bloqueia respostas aos eventos de seleção disparados pelo próprio editor.
     private bool changing;
 
     /// <summary>Inicializa os seletores e conecta o editor de campos à cópia de trabalho.</summary>
@@ -120,6 +123,8 @@ internal sealed class EditorWindow : Window
         });
     }
 
+    /// <summary>Reutiliza a preferência de instalação do launcher e refaz a lista de cartões
+    /// disponíveis.</summary>
     private void SelectPort() => Try(() =>
     {
         if (DesktopUi.SelectPort(this, port) is string path)
@@ -129,6 +134,7 @@ internal sealed class EditorWindow : Window
         }
     });
 
+    /// <summary>Aceita também cartões fora da instalação, por exemplo uma cópia de segurança.</summary>
     private void Browse()
     {
         var dialog = new OpenFileDialog { Filter = "Cartão PlayStation (*.mcd)|*.mcd", CheckFileExists = true };
@@ -151,6 +157,7 @@ internal sealed class EditorWindow : Window
         Try(() =>
         {
             byte[] incoming = File.ReadAllBytes(path);
+            // Valide a nova imagem antes de substituir os dados usados pela prévia atual.
             var parsed = new DiaryCard(incoming);
             original = incoming;
             source = path;
@@ -166,6 +173,8 @@ internal sealed class EditorWindow : Window
             Select(cards, CardItem(source));
     }
 
+    /// <summary>Procura pelo caminho completo. Uma cópia externa pode não ter entrada na lista da
+    /// instalação.</summary>
     private CardFile? CardItem(string? path) => cards.Items.OfType<CardFile>().FirstOrDefault(file =>
         file.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
 
@@ -176,6 +185,7 @@ internal sealed class EditorWindow : Window
         changes.Clear();
         data = null;
         diary = null;
+        // Desvincule o diário anterior antes de tentar abrir o novo. Uma falha deve deixar o editor vazio.
         fields.Bind([], ReadField, Change, ShowError);
         UpdatePreview();
         if (card is not { } current || selected is null)
@@ -192,6 +202,8 @@ internal sealed class EditorWindow : Window
         });
     }
 
+    /// <summary>Devolve apenas os bits pertencentes à ficha ou null se o espaço estiver
+    /// indisponível.</summary>
     private uint? ReadField(Field field) => data is { } document && GameFields.Available(field, document.Read)
         ? document.Read(field.Address, field.Width) & field.Mask : null;
 
@@ -200,6 +212,7 @@ internal sealed class EditorWindow : Window
     private void Change(Field field, uint value)
     {
         var document = data ?? throw new InvalidOperationException("Abra um diário para editar.");
+        // Capture todos os campos que serão afetados antes de alterar o documento em memória.
         var update = GameFields.Prepare(field, value, document.Read);
         var affected = update.Select(write => Catalog.Fields.First(c => c.Address == write.Address)).ToArray();
         var before = affected.ToDictionary(c => c, c => document.Read(c.Address, c.Width));
@@ -228,6 +241,7 @@ internal sealed class EditorWindow : Window
         replace.IsEnabled = saveCopy.IsEnabled = changes.Count > 0;
     }
 
+    /// <summary>Preserva o valor numérico quando a tabela de opções não contém uma descrição exata.</summary>
     private static string Label(Field field, uint value) =>
         field.Choices?.FirstOrDefault(choice => choice.Value == value)?.Label ?? value.ToString();
 
@@ -245,6 +259,8 @@ internal sealed class EditorWindow : Window
         };
         if (dialog.ShowDialog(this) != true)
             return;
+        // Dentro de saves, a troca de um cartão existente precisa passar pela confirmação e pelo backup
+        // de Replace.
         if (Path.GetFullPath(source).Equals(Path.GetFullPath(dialog.FileName), StringComparison.OrdinalIgnoreCase) ||
             (Path.GetFullPath(dialog.FileName).StartsWith(Path.TrimEndingDirectorySeparator(Path.Combine(port, "saves")) +
                 Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(dialog.FileName)))
@@ -263,6 +279,7 @@ internal sealed class EditorWindow : Window
         if (MessageBox.Show(this, $"Substituir {Path.GetFileName(path)}? O cartão original será copiado para o backup.",
                 Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
+        // O jogador pode ter aberto o jogo ou outro editor durante o diálogo de confirmação.
         EnsureClosed();
         CheckOriginal(path);
         byte[] output = BuildOutput();
@@ -298,6 +315,7 @@ internal sealed class EditorWindow : Window
             using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 stream.Write(output);
+                // Conclua a gravação dos bytes no disco antes de promover o temporário para o destino.
                 stream.Flush(true);
             }
             if (replacing)
@@ -336,6 +354,8 @@ internal sealed class EditorWindow : Window
             throw new IOException("Feche o jogo antes de substituir o cartão.");
     }
 
+    /// <summary>Autoriza a troca ou o fechamento somente se não houver pendências ou se o jogador
+    /// aceitar descartá-las.</summary>
     private bool DiscardChanges() => changes.Count == 0 || MessageBox.Show(this,
         "Descartar as alterações pendentes neste diário?", Title, MessageBoxButton.YesNo,
         MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
@@ -360,5 +380,6 @@ internal sealed class EditorWindow : Window
         }
     }
 
+    /// <summary>Exibe a falha no rodapé sem abrir um segundo diálogo sobre o editor.</summary>
     private void ShowError(Exception error) => status.Text = error.Message;
 }

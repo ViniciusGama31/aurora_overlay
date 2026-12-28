@@ -15,6 +15,7 @@ internal static class DashboardContextChecks
                 throw new InvalidOperationException("Dashboard · " + message);
         }
 
+        // Reproduza a palavra de localização do port. A metade baixa identifica o mapa e a alta, a área.
         static Place? Locate(int map, int area, int? floor = null) =>
             DashboardContext.Identify((uint)(map | area << 16), floor);
 
@@ -35,6 +36,8 @@ internal static class DashboardContextChecks
         var context = new DashboardContext();
         ulong frame = 1;
         long restores = 0;
+        // Avance o número do quadro em cada leitura simulada. O contador de restaurações pode mudar
+        // separadamente.
         DashboardContext.Decision Tick(Place? place, string tab, bool busy = false) =>
             context.Observe(20, restores, ++frame, place, tab, busy);
         DashboardContext.Decision Enter(Place place, string tab, bool busy = false)
@@ -55,6 +58,7 @@ internal static class DashboardContextChecks
         Require(Enter(Place.Other, "Aldeões").OpenTab == "Início",
             "uma sequência automática conserva a ferramenta original");
 
+        // Entrar e sair de uma mina delimita a visita. Passar para outro andar conserva a ferramenta aberta.
         Require(Enter(Place.Waterfall, "Início").OpenTab == "Mineração",
             "abrir o mapa sem ação de jogo");
         Tick(null, "Mineração");
@@ -64,6 +68,7 @@ internal static class DashboardContextChecks
         Require(Enter(Place.Other, "Mineração").OpenTab == "Início",
             "restaurar a ferramenta se o Aurora abriu o mapa");
 
+        // Se a pessoa estiver usando outra ferramenta, teste a sugestão pendente e seu consumo uma única vez.
         Require(Enter(Place.Winter, "Presentes", true).Suggestion == "Ver mapa" &&
             Tick(Place.Winter, "Presentes", false).OpenTab is null,
             "a busca por presentes não é interrompida");
@@ -84,6 +89,7 @@ internal static class DashboardContextChecks
         context.Manual();
         Require(Tick(Place.Field, "Guia").OpenTab is null, "preservar escolha durante a transição");
 
+        // A navegação pendente perde a validade ao restaurar a partida ou trocar de processo.
         Enter(Place.Home, "Presentes", true);
         restores++;
         Require(Tick(Place.Home, "Início").OpenTab is null && context.Accept() is null &&

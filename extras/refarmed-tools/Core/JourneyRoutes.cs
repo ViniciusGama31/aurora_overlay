@@ -6,9 +6,12 @@ public sealed record RouteGoal(string Id, string Title, string Details, int Year
     int StartDay, int EndDay, int? StartMinute = null, int? EndMinute = null,
     bool Spoiler = false, string? Condition = null);
 
-/// <summary>Editorial objectives independent of current farm progress. Never synthesize site tasks for missing dates.</summary>
+/// <summary>Metas do roteiro original, independentes do progresso. A rotina adaptativa da Jornada
+/// pode preencher dias sem etapas sem atribuir essas sugestões ao guia.</summary>
 public static partial class JourneyRoutes
 {
+    /// <summary>Nomes canônicos usados tanto na seleção quanto na validação das Jornadas
+    /// salvas.</summary>
     public static readonly string[] Names = ["Normal", "Expert", "Master", "Ultimate"];
     private static readonly Dictionary<string, RouteBook> Books = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -18,11 +21,18 @@ public static partial class JourneyRoutes
         ["Ultimate"] = new("ultimate", 90, Ultimate)
     };
 
+    /// <summary>Resolve o nome do roteiro sem distinguir maiúsculas e minúsculas. Um nome
+    /// desconhecido representa erro de seleção.</summary>
     private static RouteBook Book(string route) => Books.TryGetValue(route, out var value)
         ? value : throw new ArgumentException("Detonado desconhecido.", nameof(route));
 
+    /// <summary>Duração do calendário em dias, inclusive datas sem etapas específicas.</summary>
     public static int Days(string route) => Book(route).Calendar.Length;
+    /// <summary>Endereço do detonado de referência. A consulta ao roteiro usa os dados
+    /// locais.</summary>
     public static string Source(string route) => Book(route).Source;
+    /// <summary>Lista ordenada de etapas sem duplicar as metas que abrangem várias
+    /// datas.</summary>
     public static IReadOnlyList<RouteGoal> All(string route) => Book(route).Goals;
 
     /// <summary>Consulta as etapas do roteiro original. Fora do intervalo coberto, a Jornada ainda pode
@@ -38,8 +48,7 @@ public static partial class JourneyRoutes
 
     /// <summary>Índice de etapas por data. As chaves ligam o conteúdo editorial ao histórico do usuário e às
     /// regras do planejador.</summary>
-    // Stable keys refer to editorial anchors in the reviewed guides. Never renumber when
-    // inserting a new objective. A date range shares one completion; a routine resets daily.
+    /// <remarks>Ao inserir etapas, mantenha os IDs já usados no histórico e no reagendamento.</remarks>
     private sealed class RouteBook
     {
         private readonly string slug;
@@ -47,6 +56,8 @@ public static partial class JourneyRoutes
         private int year, season;
         internal readonly IReadOnlyList<RouteGoal>[] Calendar;
         internal readonly IReadOnlyList<RouteGoal> Goals;
+        /// <summary>Monta o endereço da página de referência a partir do identificador usado nas chaves
+        /// do roteiro.</summary>
         internal string Source => "https://harvestmoonbtn.com.br/detonado-" + slug;
 
         /// <summary>Valida chaves e intervalos durante a montagem. Uma janela com vários dias referencia a
@@ -85,6 +96,8 @@ public static partial class JourneyRoutes
                 entries.Add(new($"routine-{slug}-{year}-{season}-{day}", "Rotina da fazenda", routine, y, s, day, day));
         }
 
+        /// <summary>Cria uma etapa de data única com a mesma lógica de identificação usada pelas
+        /// janelas de vários dias.</summary>
         internal void Day(string key, int day, string title, string details, string? condition = null,
             bool spoiler = false, int? at = null, int? until = null) =>
             Window(key, day, day, title, details, condition, spoiler, at, until);
@@ -105,6 +118,8 @@ public static partial class JourneyRoutes
         }
     }
 
+    // Use os trechos comuns na composição da rotina da estação. O registro gerado por Season é
+    // individual por data.
     private const string Livestock = "Cuide do cão e do cavalo. Alimente os animais presentes, recolha a produção e incube ovos enquanto houver espaço. ";
     private const string Fieldwork = "Colha, reponha as sementes necessárias, regue os canteiros secos e corte o capim maduro. ";
     private const string Autumn = Livestock + Fieldwork + "Guarde alimentos silvestres e corte troncos. Priorize as colheitas sobre a mina.";

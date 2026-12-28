@@ -10,13 +10,26 @@ internal sealed record PortIdentity(string Build, string Sha256);
 /// Resultado da inspeção local, com falhas distintas para arquivo ausente, perfil ausente e
 /// incompatibilidade.
 /// </summary>
-internal enum InspectionState { Ready, MissingExecutable, UnreadableExecutable, MissingProfile, Incompatible }
+internal enum InspectionState
+{
+    /// <summary>Arquivo identificado com perfil válido. A conexão ainda precisa ser verificada.</summary>
+    Ready,
+    /// <summary>A instalação selecionada não contém o executável esperado.</summary>
+    MissingExecutable,
+    /// <summary>A inspeção não obteve a identidade do arquivo por falha de acesso ou leitura.</summary>
+    UnreadableExecutable,
+    /// <summary>A identidade é conhecida, mas falta uma definição correspondente.</summary>
+    MissingProfile,
+    /// <summary>O arquivo ou seu perfil falhou nas verificações de compatibilidade.</summary>
+    Incompatible
+}
 
 /// <summary>
 /// Diagnóstico da instalação para o launcher, inclusive quando ainda não existe perfil aprovado.
 /// </summary>
 internal sealed record PortInspection(InspectionState State, PortIdentity? Identity, PortProfile? Profile, string? Detail = null)
 {
+    /// <summary>Mensagem curta que orienta a próxima ação na Central de compatibilidade.</summary>
     internal string Summary => State switch
     {
         InspectionState.Ready => "Instalação validada",
@@ -26,12 +39,13 @@ internal sealed record PortInspection(InspectionState State, PortIdentity? Ident
         _ => "Executável ou perfil incompatível"
     };
 
+    /// <summary>Identifica a disponibilidade do mapa exato na build inspecionada.</summary>
     internal string MineDiagnostic => Profile?.CanUseMineExact == true
         ? "Mapa exato das minas da Cachoeira e de Inverno disponível no Vulkan ao iniciar o jogo pelo complemento."
         : "O mapa exato das minas aguarda validação para esta build.";
 
-    // The file inspection describes what the build permits. Only the runtime handshake
-    // can confirm Vulkan and live commands in the particular process being played.
+    // A inspeção do arquivo descreve a capacidade da build. A conexão com a camada confirma
+    // se o processo em execução dispõe do executor Vulkan.
     /// <summary>
     /// Distingue suporte previsto pelo perfil de disponibilidade real da camada na sessão do jogo.
     /// </summary>
@@ -58,6 +72,7 @@ internal sealed record PortInspection(InspectionState State, PortIdentity? Ident
             $"Co-op local · {Feature(p.Definition.LocalCoopValidated)}");
     }
 
+    /// <summary>Formata a identidade e o resultado da inspeção para o relatório copiável.</summary>
     internal string Diagnostic => $"{Profile?.Edition ?? "ReFarmed"} · build {Identity?.Build ?? "indisponível"}\n" +
         $"SHA-256 · {Identity?.Sha256 ?? "indisponível"}\nResultado · {Summary}";
 }
@@ -70,6 +85,7 @@ internal sealed class ProfileStore(string directory)
     private const string ResourcePrefix = "RefarmedTools.Compatibility.";
     private static readonly IReadOnlyDictionary<string, PortDefinition> Bundled = LoadBundled();
 
+    /// <summary>Revalida o executável para uso imediato. Propaga a falha se o perfil deixou de corresponder.</summary>
     internal PortProfile Resolve(string exe) => PortProfile.Load(exe, Find);
 
     /// <summary>
@@ -81,6 +97,8 @@ internal sealed class ProfileStore(string directory)
         bool missing = false;
         try
         {
+            // Identidade ausente aponta para uma falha anterior à identificação do executável.
+            // A falta de definição só pode ser diagnosticada após uma busca bem-sucedida pelo hash.
             var verified = PortProfile.Load(exe, hash =>
             {
                 var definition = Find(hash);
@@ -113,6 +131,7 @@ internal sealed class ProfileStore(string directory)
         return PortDefinition.Read(json);
     }
 
+    /// <summary>Valida o arquivo escolhido e confere a correspondência com a instalação antes de guardar o perfil.</summary>
     internal PortProfile Import(string source, string exe) => Import(ReadImport(source), exe);
 
     /// <summary>
@@ -128,6 +147,8 @@ internal sealed class ProfileStore(string directory)
         if (Bundled.ContainsKey(definition.Sha256))
             return verified;
 
+        // Grave a representação já validada. O nome final deriva do hash do executável, evitando
+        // que o nome fornecido na importação decida onde o perfil ficará armazenado.
         Directory.CreateDirectory(directory);
         string target = Path.Combine(directory, definition.Sha256 + ".json");
         string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";

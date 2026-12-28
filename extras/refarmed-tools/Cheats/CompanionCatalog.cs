@@ -12,6 +12,7 @@ namespace Refarmed.Tools.Cheats;
 internal sealed partial class Companion
 {
     private bool pinnedOnly;
+    // A referência ao item é o identificador do catálogo. A posição muda quando o usuário filtra a lista.
     private string? lastCatalogId;
     private readonly List<(Button Control, PanelEntry Entry)> homeActions=new();
 
@@ -20,8 +21,11 @@ internal sealed partial class Companion
     /// </summary>
     private sealed record CatalogRow(PanelEntry Entry,bool Pinned)
     {
+        /// <summary>Nome do comando usado na busca e no título da linha.</summary>
         public string Title => Entry.Name;
+        /// <summary>Indica a categoria ou a ação de ligar e desligar, com uma estrela para favoritos.</summary>
         public string Kind => (Pinned ? "★  " : "")+(Entry.Effect!=Refarmed.Tools.Cheats.Effect.None ? "Ligar / desligar" : Entry.Category)+"   ›";
+        /// <summary>Usa o nome do comando quando um controle WPF solicita a representação textual da linha.</summary>
         public override string ToString()=>Entry.Name;
     }
 
@@ -38,6 +42,7 @@ internal sealed partial class Companion
         kind.SetValue(FrameworkElement.MaxWidthProperty,138d);
         kind.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);
         kind.SetValue(TextBlock.TextAlignmentProperty,TextAlignment.Right);
+        // O DockPanel reserva primeiro o espaço do tipo e deixa o título ocupar a largura restante.
         layout.AppendChild(kind);
         var title=new FrameworkElementFactory(typeof(TextBlock));
         title.SetBinding(TextBlock.TextProperty,new Binding(nameof(CatalogRow.Title)));
@@ -56,6 +61,7 @@ internal sealed partial class Companion
         grid.SizeChanged+=(_,_)=>grid.Columns=grid.ActualWidth>=690?2:1;
         foreach(var entry in entries)
         {
+            // O Início e a aba Cheats reutilizam o mesmo editor, com destinos de retorno diferentes.
             var button=Button(entry.Name,()=>OpenIntegratedCheat(entry,"Início"));
             button.ToolTip=entry.Category+" · editar e definir atalho";
             AutomationProperties.SetName(button,entry.Name);
@@ -72,6 +78,7 @@ internal sealed partial class Companion
         {
             if(entry.Effect==Refarmed.Tools.Cheats.Effect.None) continue;
             bool on=active?.Effects.HasFlag(entry.Effect)==true;
+            // Tag guarda o estado já desenhado. Evite recriar o conteúdo a cada atualização do relógio.
             if(Equals(control.Tag,on)) continue;
             control.Tag=on;
             control.Content=on ? "✓ "+entry.Name+" · ligado" : entry.Name;

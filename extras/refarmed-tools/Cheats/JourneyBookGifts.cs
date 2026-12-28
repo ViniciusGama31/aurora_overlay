@@ -14,6 +14,7 @@ internal static partial class JourneyBook
     // farm_tables.c (picture), picture_codes.c e item_villager_reaction. A reação
     // de um item não comprova acesso, entrega nem ganho efetivo de pontos.
     // As variantes de leite, peixes, ovos e produtos G conservam IDs distintos.
+    // Ao inserir uma coluna, atualize a mesma posição em todas as linhas de BuildPreferences.
     private static readonly int[] GiftIds =
     [
         0x3A, 0x3E, 0x3F, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49,
@@ -30,10 +31,12 @@ internal static partial class JourneyBook
         0xF5, 0xF7, 0xF8, 0xF9, 0xFB, 0xFC, 0x122, 0x123, 0x124, 0x125
     ];
 
+    // Reutilize as opções do primeiro espaço de itens para que o guia e a mochila exibam o mesmo nome.
     private static readonly Dictionary<int, string> ItemNames = Catalog.LiveFields
         .Single(f => f.Address == 0x71A8A && f.Rule == LiveRule.None).Choices!
         .ToDictionary(choice => (int)choice.Value, choice => choice.Label);
 
+    // Mantenha a inicialização depois de GiftIds e ItemNames. BuildPreferences consulta as duas tabelas.
     private static readonly Dictionary<string, IReadOnlyList<JourneyGift>> Preferences = BuildPreferences();
 
     /// <summary>Obtém o nome pelo código de produto compartilhado com o editor.</summary>
@@ -92,6 +95,7 @@ internal static partial class JourneyBook
         {
             if (row.Length != GiftIds.Length || row.Any(c => c is < '0' or > '4'))
                 throw new InvalidDataException($"Preferências incompletas de {name}.");
+            // Converta cada dígito na reação correspondente antes de ordenar as fichas para exibição.
             result[name] = GiftIds.Select((id, i) => new JourneyGift(id, ItemNames[id], row[i] - '0', Obtain(id)))
                 .OrderBy(gift => gift.Reaction).ThenBy(gift => gift.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
         }
@@ -219,6 +223,7 @@ internal static partial class JourneyBook
         >= 0xF7 and <= 0xF9 => "Leve oricalco e 1.000 G a Saibara. Reserve três dias para o serviço.",
         0xFB => "Na primavera, participe do chá dos duendes levando um presente para cada um.",
         >= 0x122 and <= 0x124 => "Recolha no galinheiro. A qualidade depende da afeição da galinha.",
+        // O planejador preserva este ovo e não o inclui na distribuição automática de presentes.
         0x125 => "Ovo único do evento de Popuri. Reserve para incubar enquanto a missão estiver ativa.",
         _ => "Origem ainda não confirmada."
     };

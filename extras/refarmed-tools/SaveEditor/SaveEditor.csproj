@@ -5,6 +5,7 @@
     <UseWPF>true</UseWPF>
     <OutputType>WinExe</OutputType>
     <AssemblyName>RefarmedSaveEditor</AssemblyName>
+    <!-- A mesma política de escala vale para o editor e o painel em monitores com DPI diferente. -->
     <ApplicationManifest>../Desktop/dpi.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>

@@ -18,6 +18,8 @@ internal static class CompatibilityChecks
             return false;
 
         string executable = Path.GetFullPath(args[1]);
+        // Os dois modos com PID exigem o executável correspondente. Somente o ensaio explícito chama
+        // Exercise.
         if (args[0] is "--probe-port" or "--exercise-port")
         {
             var profile = new ProfileStore(Path.GetTempPath()).Resolve(executable);
@@ -27,7 +29,7 @@ internal static class CompatibilityChecks
                 Exercise(process, executable, profile);
                 return true;
             }
-            // The diagnostic also runs against copies launched without a game window.
+            // O diagnóstico também funciona com cópias iniciadas sem janela de jogo.
             using var session = GameSession.OpenForDiagnostics(process.Id, executable, profile);
             string? reason = session.Unavailable();
             nint window = process.MainWindowHandle;
@@ -39,6 +41,8 @@ internal static class CompatibilityChecks
             var map = session.MineHudFloor() is int floor ? session.ReadMineMap(floor) : null;
             var villager = session.ReadVillager(VillagerOverlay.People.Single(person => person.Id == 3));
             var farm = session.ReadFarmOverlay();
+            // A saída JSON separa os recursos da versão dos dados observados. Dinheiro e energia
+            // indisponíveis ficam nulos.
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 profile.Definition.BuildId, profile.CanTrackStateLoads, profile.CanUseLiveCommands,
@@ -79,6 +83,8 @@ internal static class CompatibilityChecks
                 store.Inspect(executable).Identity != first.Identity ||
                 store.Inspect(Path.Combine(root, "ausente.exe")).State != InspectionState.MissingExecutable)
                 throw new InvalidOperationException("A inspeção não classificou corretamente a instalação.");
+            // Um arquivo incompatível e um arquivo ocupado exigem orientações de recuperação diferentes
+            // na interface.
             string bad = Path.Combine(root, "invalid.exe");
             File.WriteAllBytes(bad, new byte[128]);
             if (store.Inspect(bad).State != InspectionState.Incompatible)
@@ -92,7 +98,7 @@ internal static class CompatibilityChecks
             Console.WriteLine(first.MineDiagnostic);
             if (original.Definition.BuildId == "ac93bee1")
             {
-                // Independently check the COFF addresses used by the 1.22 PT-BR layer.
+                // Confira as referências COFF da camada 1.22 PT-BR com valores independentes do perfil.
                 if (!original.CanUseFarmOverlay || !original.CanUseJourney || !original.CanUseLiveCommands ||
                     !original.CanGiveJourneyGifts || !original.CanUseMineExact || original.Definition.LocalCoopValidated ||
                     original["g_cfg"] + original.Definition.InputScriptOffset != 0x1C02608 + 3352 ||
@@ -110,9 +116,11 @@ internal static class CompatibilityChecks
                 Console.WriteLine("1.22 PT-BR · Jornada, fazenda, comandos e pontos das duas minas conferidos.");
             }
 
-            // Use the real PE as a fixture. The modified copies are parsed as data and never executed.
+            // Use o executável original como referência. As cópias modificadas só serão lidas como dados.
             byte[] future = File.ReadAllBytes(executable);
             using var reader = new PEReader(new MemoryStream(future, writable: false));
+            // O marcador é relativo ao início da imagem carregada. Converta sua posição para a seção
+            // correspondente no arquivo.
             var marker = original.Evidence[1];
             var data = reader.PEHeaders.SectionHeaders.Single(s => s.Name == ".rdata");
             int location = data.PointerToRawData + marker.Offset - data.VirtualAddress;
@@ -129,6 +137,8 @@ internal static class CompatibilityChecks
                 LocalCoopValidated = false,
                 FarmOverlayLayout = null
             };
+            // Uma identidade nova deve bloquear comandos até a importação de um perfil compatível com a
+            // cópia.
             ExpectRejected(() => store.Resolve(copy));
             var unknown = store.Inspect(copy);
             if (unknown.State != InspectionState.MissingProfile || unknown.Identity != new PortIdentity(candidate.BuildId, candidate.Sha256) ||
@@ -140,6 +150,8 @@ internal static class CompatibilityChecks
             File.WriteAllText(json, JsonSerializer.Serialize(candidate, PortDefinition.Json));
             ExpectRejected(() => store.Import(json, executable));
             var imported = store.Import(json, copy);
+            // Mesmo após aceitar a identidade, os recursos que exigem validação adicional continuam
+            // desabilitados.
             if (imported.CanUseFarmOverlay || imported.CanUseJourney || imported.CanGiveJourneyGifts ||
                 imported.CanUseLiveCommands || imported.CanUseMineExact ||
                 imported.Definition != candidate || store.Resolve(copy).Definition != candidate ||
@@ -152,6 +164,8 @@ internal static class CompatibilityChecks
             if (store.Inspect(copy).Profile?.Definition != candidate)
                 throw new InvalidOperationException("Uma importação recusada substituiu o perfil local válido.");
 
+            // Recalcule a identidade depois de invalidar a contagem de símbolos. A rejeição precisa vir
+            // do leitor COFF.
             int coff = reader.PEHeaders.CoffHeaderStartOffset;
             BinaryPrimitives.WriteInt32LittleEndian(future.AsSpan(coff + 8, 4), int.MaxValue);
             File.WriteAllBytes(copy, future);
@@ -208,6 +222,7 @@ internal static class CompatibilityChecks
 
         try
         {
+            // Use valores diferentes dos iniciais para que uma escrita ignorada não pareça bem-sucedida.
             uint moneyTest = beforeMoney == 1234 ? 1235u : 1234u;
             uint staminaTest = beforeStamina == 1 ? 0u : 1u;
             game.Apply(money, moneyTest);
@@ -215,6 +230,8 @@ internal static class CompatibilityChecks
             if (game.Read(Catalog.Money, 4) != moneyTest || game.Read(Catalog.Stamina, 2) != staminaTest)
                 throw new InvalidOperationException("A leitura após aplicar o cheat não corresponde ao valor solicitado.");
             Console.WriteLine($"Escritas confirmadas · dinheiro {beforeMoney} → {moneyTest} · stamina {beforeStamina} → {staminaTest}.");
+            // Uma edição inválida mantém o efeito ativo. Uma edição válida com autorização deve
+            // desligá-lo e aplicar o valor.
             game.SetEffect(Effect.Stamina, true);
             uint beforeConflict = game.Read(Catalog.Stamina, 2);
             ExpectRejected(() => game.Apply(stamina, maximum + 1, Effect.Stamina));
@@ -232,6 +249,8 @@ internal static class CompatibilityChecks
             game.Apply(stamina, beforeStamina);
         }
 
+        // Esta segunda etapa altera a energia na cópia descartável. Aguarde um quadro após a retomada
+        // para diferenciar a reposição contínua de uma leitura feita durante a pausa.
         if (game.Read(Catalog.Stamina, 2) >= maximum)
             game.Apply(stamina, maximum - 1);
         ulong pausedFrame = game.Frame;

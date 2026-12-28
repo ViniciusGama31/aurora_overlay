@@ -5,6 +5,7 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
+    <!-- A seleção de campos reutiliza o catálogo do núcleo nos dois aplicativos WPF. -->
     <ProjectReference Include="../Core/Core.csproj" />
   </ItemGroup>
 </Project>

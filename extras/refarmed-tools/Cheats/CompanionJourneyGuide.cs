@@ -11,19 +11,22 @@ namespace Refarmed.Tools.Cheats;
 // Navegação da enciclopédia, agenda, roteiro original e progresso da Jornada, com controle local de spoilers.
 internal sealed partial class Companion
 {
+    // Os índices são os códigos de reação de JourneyBook. Preserve a ordem do mais favorável ao menos favorável.
     private readonly string[] reactions=["Ama","Gosta","Neutro","Não gosta","Odeia"];
     private int agendaOffset;
     private int giftPage;
     private string eventFilter="";
     private int eventPage;
     private string activeEvent="";
-    /// <summary>Define o título público da cena de acordo com o nível de revelação atual.</summary>
+    /// <summary>Mostra os nomes dos festivais e identifica outras cenas por pessoa e local para evitar spoilers.</summary>
     private static string EventLabel(JourneyEvent e) => e.Id.StartsWith("festival-") ? e.Title :
         (e.Person=="" ? "Evento" : e.Person)+" · "+e.Place;
+    /// <summary>Aplica o formato de relógio configurado no port também aos compromissos do guia.</summary>
     private string JourneyTime(int minute)=>PanelCatalog.FormatTime((uint)minute,integratedClock24);
     /// <summary>Apresenta o intervalo de um compromisso no formato de relógio adotado pela partida.</summary>
     private string WindowLabel(int? start,int? end) =>
         (start is >=0 ? JourneyTime(start.Value) : "")+(end is >=0 ? (start is >=0 ? "–" : "Até ")+JourneyTime(end.Value) : "");
+    /// <summary>Exibe as duas datas possíveis quando ainda falta confirmar o aniversário do jogador.</summary>
     private static string Birth(JourneyPerson person,JourneySnapshot? s)
     {
         int day=Birthday(person,s);
@@ -34,6 +37,7 @@ internal sealed partial class Companion
     private void Reveal(Panel body,string key,string title,string text)
     {
         if(string.IsNullOrWhiteSpace(text)) return;
+        // Sem Jornada, as revelações duram apenas nesta sessão. Com histórico, cada trecho possui sua própria chave.
         var keys=journal?.Revealed??sessionReveals;
         bool show=keys.Contains(key) || journal?.Spoilers==true;
         if(journal?.Spoilers!=true)
@@ -55,6 +59,7 @@ internal sealed partial class Companion
         {
             searchText=q;
             list.Children.Clear();
+            // A busca do HUD conhece os nomes alternativos. Inclua também pessoas do guia sem cartão de localização.
             var ids=VillagerOverlay.Search(q).Select(p=>p.Name).ToHashSet();
             foreach(var p in People.Where(p=>ids.Contains(p.Name) || Matches(p.Name,q)).OrderBy(p=>p.Name))
             {
@@ -81,6 +86,7 @@ internal sealed partial class Companion
             Link(tabs,page,()=>{section=page;giftPage=0;DrawJourney();},page==section);
         var village=VillagerOverlay.People.FirstOrDefault(x=>x.Name==name);
         var position=locations.GetValueOrDefault(name);
+        // Sem uma Jornada ativa a ficha ainda pode consultar a posição pela sessão do jogo.
         if (journal==null && game is {Alive:true} current && village!=null)
             RunIntegrated(()=>position=current.ReadVillager(village));
         int points=snapshot?.Affection.GetValueOrDefault(name,-1)??-1;
@@ -102,6 +108,7 @@ internal sealed partial class Companion
             {
                 if(GiftAtCap(name,snapshot)) Note(body,"Limite atingido. Com devolução ativa, um presente positivo sem ganho fica na sua mão.");
                 if(snapshot.Facts.GetValueOrDefault("gifted:"+name)) Note(body,"Presente de hoje já registrado.");
+                // Inclua apenas itens na mochila cujo estoque total permita presentear sem usar uma unidade reservada.
                 var available=Gifts(name).Where(x=>x.Reaction<2 && snapshot.Bag.GetValueOrDefault(x.Id)>0 &&
                     snapshot.Bag.GetValueOrDefault(x.Id)+snapshot.Storage.GetValueOrDefault(x.Id)>(journal?.IngredientReservations.GetValueOrDefault(x.Id)??0)).ToList();
                 Note(body,available.Count>0 ? "Com você · "+string.Join(", ",available.Select(x=>x.Name)) : "Confira as alternativas em Presentes.");
@@ -118,6 +125,8 @@ internal sealed partial class Companion
             {
                 Note(body,"Previsão de hoje · por horário",16);
                 string? last=null;
+                // Percorra o dia agrícola das 6h até a manhã seguinte. A rotina recebe o horário civil
+                // e a lista exibe somente mudanças de destino, sem repetir o mesmo lugar a cada dez minutos.
                 for(int minute=360;minute<1800;minute+=10)
                 {
                     string? place=VillagerOverlay.Track(village.Id,today.Weekday,minute%1440,today.Season,today.Weather,
@@ -172,6 +181,7 @@ internal sealed partial class Companion
                     Note(body,$"Habilidades de 0 a 255 · colheita {skill} · rega {values["waterSkill:"+name]} · animais {values["animalSkill:"+name]}");
                 if(values.TryGetValue("contractDays:"+name,out int days) && values.TryGetValue("job:"+name,out int job))
                 {
+                    // O contrato é uma máscara de tarefas. Um duende pode ter mais de uma atividade atribuída.
                     var tasks=new List<string>();
                     if((job&1)!=0) tasks.Add("colher");
                     if((job&2)!=0) tasks.Add("regar");
@@ -193,6 +203,7 @@ internal sealed partial class Companion
                         bool observed=h.AutoGoals.Contains(id) && h.IsDone(id);
                         Link(body,(h.IsDone(id)?"✓ ":"○ ")+label+" de hoje"+(observed ? " · Jogo" : ""),
                             ()=>{h.Toggle(id,label+" · "+name);Replan(true);},h.IsDone(id)).IsEnabled=!observed;
+                        // Exclua da contagem as confirmações que ainda aguardam revisão após uma restauração.
                         var history=h.Done.Where(d=>d.Key.EndsWith("/"+type+"/"+name) && !d.Value.Review).Select(d=>d.Value).OrderByDescending(m=>m.Date).ToList();
                         if (history.Count!=0) Note(body,$"{history.Count} registros · último em {DateLabel(history[0].Date)}");
                     }
@@ -223,6 +234,7 @@ internal sealed partial class Companion
         Link(row,"‹ Semana",()=>{agendaOffset-=7; DrawJourney();}).IsEnabled=agendaOffset>0;
         Link(row,"Hoje",()=>{agendaOffset=0; DrawJourney();});
         Link(row,"Semana ›",()=>{agendaOffset+=7;DrawJourney();});
+        // Todas as datas da semana usam a mesma distribuição de metas, incluindo as tarefas remarcadas.
         var schedulePlan=JourneyReschedule.Schedule(journal!,snapshot);
         Link(body,"Ver atrasos",()=>JourneyPage("Atrasos"));
         for(int d=today+agendaOffset;d<today+agendaOffset+7;d++)
@@ -254,6 +266,7 @@ internal sealed partial class Companion
         }
     }
 
+    /// <summary>Preserva o identificador da cena durante a navegação entre a lista, a agenda e a ficha.</summary>
     private void OpenEvent(string id)
     {
         activeEvent=id;
@@ -269,6 +282,7 @@ internal sealed partial class Companion
             Link(body,h.Spoilers ? "Restaurar revelação progressiva" : "Mostrar todos os spoilers desta Jornada",()=>
             {
                 h.Spoilers=!h.Spoilers;
+                // Restaurar a revelação progressiva oculta também os trechos já abertos individualmente.
                 if(!h.Spoilers) h.Revealed.Clear();
                 Replan(true);
             });
@@ -307,6 +321,7 @@ internal sealed partial class Companion
         Reveal(body,e.Id+"/outcome","consequências",e.Consequences);
         if(journal is { } h && snapshot!=null)
         {
+            // Espelhe a participação no checklist diário apenas se a cena estiver prevista para a data atual.
             string daily=DayKey(h,e.Id);
             bool due=e.Scheduled && Occurs(e,snapshot.Year,snapshot.Season,snapshot.Day);
             Link(body,h.IsDone(e.Id) ? "Reabrir evento" : "Confirmar que participei",()=>
@@ -354,6 +369,7 @@ internal sealed partial class Companion
     private static void RouteControls(StackPanel body,string route,int date,Action<string,int> change)
     {
         var row=Row(body,2);
+        // Ao alternar o nível consultado, ajuste o dia se o novo roteiro terminar antes da data em exibição.
         foreach(var name in JourneyRoutes.Names)
             Link(row,name,()=>change(name,Math.Min(date,JourneyRoutes.Days(name)-1)),route==name);
         Note(body,DateLabel(date),18);
@@ -383,9 +399,11 @@ internal sealed partial class Companion
         var s=snapshot;
         if(s?.FarmScore is int score) Meter(body,$"Fazenda · estimativa {score}%",score,100);
         else Note(body,"Fazenda · nota indisponível");
+        // O progresso do roteiro exclui as tarefas de rotina que se repetem diariamente.
         var all=JourneyRoutes.All(h.Route).Where(g=>!g.Id.StartsWith("routine-")).ToArray();
         int done=all.Count(g=>h.IsDone(g.Id));
         Meter(body,$"{h.Route} · {done}/{all.Length} objetivos",done,all.Length);
+        // Cada pessoa conta uma vez, mesmo que tenha recebido presentes em vários dias.
         int interactions=People.Count(p=>p.Name!="Bebê" && h.Done.Any(d=>d.Key.EndsWith("/gift/"+p.Name) && !d.Value.Review));
         Meter(body,$"Extras · {h.Peaks.Count}/5 recordes · presentes para {interactions}/39",interactions+h.Peaks.Count,44);
         Note(body,$"Coleções · {Events.Count(e=>e.Id.StartsWith("berry-") && h.IsDone(e.Id))}/11 fontes de frutas registradas · {Events.Count(e=>h.IsDone(e.Id))} eventos confirmados.");
@@ -420,6 +438,7 @@ internal sealed partial class Companion
             if(list.All(g=>g.Id.StartsWith("routine-"))) Note(panel,"Sem metas específicas para este dia.");
             foreach(var g in list)
             {
+                // A consulta offline guarda a revelação no próprio controle. Mudar de página volta a ocultar o conteúdo.
                 if(g.Spoiler)
                 {
                     var text=Label(g.Title+" · "+g.Details);

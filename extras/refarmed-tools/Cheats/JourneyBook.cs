@@ -3,6 +3,7 @@ namespace Refarmed.Tools.Cheats;
 /// <summary>
 /// Ficha editorial. A data alternativa é avaliada em relação ao aniversário do personagem do jogador.
 /// </summary>
+/// <remarks>A estação começa em zero e o dia em um. Valores negativos indicam datas sem definição.</remarks>
 internal sealed record JourneyPerson(string Name, string Bio, string Routine, int Season, int Birthday, int Alternative, string Source);
 /// <summary>
 /// Oportunidade no calendário com pré-requisitos e três níveis independentes de revelação de conteúdo.
@@ -32,6 +33,8 @@ internal static partial class JourneyBook
     };
 
     // Os aniversários alternativos só se aplicam quando a data original coincide com a do jogador.
+    /// <summary>Lista usada pela enciclopédia e pela rotação de visitas. O nome liga cada ficha às
+    /// leituras e aos presentes.</summary>
     internal static IReadOnlyList<JourneyPerson> People { get; } =
     [
         new("Jeff", "Dono do supermercado, marido de Sasha e pai de Karen. Também gosta de pintar.",
@@ -98,6 +101,7 @@ internal static partial class JourneyBook
             "Dentro ou diante da casa de Ellen. Depois de conhecer May, também pode brincar na igreja.", 2, 5, -1, Villagers),
         new("Won", "Vendedor ambulante de sementes e artigos especiais.",
             "Hospedaria entre 13h e 16h. Às vezes faz ofertas na entrada da fazenda.", 3, 19, -1, Villagers),
+        // Os sete duendes têm aniversários próprios, mas compartilham a orientação de localização.
         new("Chef", "Duende de vermelho, responsável pela cozinha do grupo.",
             HelperRoutine, 2, 14, -1, Helpers),
         new("Nappy", "Duende de laranja. Prefere as brincadeiras às tarefas.",
@@ -112,6 +116,7 @@ internal static partial class JourneyBook
             HelperRoutine, 0, 4, -1, Helpers),
         new("Staid", "Duende de azul-escuro, disposto a colaborar com as tarefas.",
             HelperRoutine, 0, 15, -1, Helpers),
+        // A data varia por partida. O planejador só inclui o bebê depois que a leitura confirma o nascimento.
         new("Bebê", "Filho do casal. A data de nascimento define o aniversário. O guia indica que os presentes são aceitos cerca de duas estações depois.",
             "Dentro da casa da fazenda, depois do nascimento.", -1, -1, -1, Family),
     ];

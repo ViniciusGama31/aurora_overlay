@@ -6,6 +6,7 @@ namespace Refarmed.Tools;
 /// traduzido.</summary>
 public sealed record Choice(uint Value, string Label)
 {
+    /// <summary>Expõe o rótulo à interface sem substituir o ID usado na gravação.</summary>
     public override string ToString() => Label;
 }
 
@@ -39,6 +40,7 @@ public sealed record Field(string Category, string Name, int Address, int Width,
         return bytes;
     }
 
+    /// <summary>Usa o nome do campo como texto das listas de seleção.</summary>
     public override string ToString() => Name;
 }
 
@@ -46,26 +48,42 @@ public sealed record Field(string Category, string Name, int Address, int Width,
 /// diferentes.</summary>
 public static class Catalog
 {
-    // Ordem física dos registros em runtime/friends.c (sprite_names).
+    /// <summary>Ordem física dos registros de duendes em <c>runtime/friends.c</c> (sprite_names).</summary>
     public static IReadOnlyList<string> SpriteNames { get; } =
         Array.AsReadOnly(new[] { "Chef", "Nappy", "Timid", "Hoggy", "Staid", "Bold", "Aqua" });
-    // A ordem antiga só serve para reconhecer registros anteriores à correção dos índices dos duendes.
+    /// <summary>Ordem antiga, restrita à identificação de registros anteriores à correção dos índices.</summary>
     public static IReadOnlyList<string> LegacySpriteNames { get; } =
         Array.AsReadOnly(new[] { "Chef", "Nappy", "Hoggy", "Timid", "Aqua", "Bold", "Staid" });
+    /// <summary>Início e tamanho em bytes dos registros consecutivos dos duendes.</summary>
     public const int SpriteAddress = 0x7A638, SpriteSize = 248;
+    /// <summary>Código da capacidade da mochila. Os valores de 0 a 2 permitem 2, 4 ou 8
+    /// espaços.</summary>
     public const int Bag = 0x71A1E;
+    /// <summary>Energia atual. A edição respeita o teto em <see cref="StaminaMax"/>.</summary>
     public const int Stamina = 0x71A12;
+    /// <summary>Teto da energia. Sua redução também pode diminuir o valor atual.</summary>
     public const int StaminaMax = 0x71A14;
+    /// <summary>Fadiga, de 0 a 100, independente da energia.</summary>
     public const int Fatigue = 0x71A16;
+    /// <summary>Saldo em G, armazenado em quatro bytes.</summary>
     public const int Money = 0x71A5C;
+    /// <summary>Ano interno de 0 a 98. O primeiro ano é apresentado como 1.</summary>
     public const int Year = 0x70CF0;
+    /// <summary>Estação interna de 0 a 3, começando na primavera.</summary>
     public const int Season = 0x70CF2;
+    /// <summary>Dia da estação de 0 a 29. A interface da Jornada conta de 1 a 30.</summary>
     public const int Day = 0x70CF4;
+    /// <summary>Início das horas e minutos civis e dos correspondentes relativos às 06h.</summary>
     public const int Hour = 0x70CF8;
+    /// <summary>Minutos decorridos desde a meia-noite, de 0 a 1439.</summary>
     public const int Time = 0x70D02;
+    /// <summary>Previsão para amanhã. O clima atual reside em outro campo.</summary>
     public const int Weather = 0x7AD02;
 
+    /// <summary>Fichas do editor de cartões sujeitas ao mapeamento de <see
+    /// cref="DiaryCard.DiaryData.Supports"/>.</summary>
     public static IReadOnlyList<Field> Fields { get; } = Build(false).ToList().AsReadOnly();
+    /// <summary>Fichas da sessão em andamento, incluindo operações que dependem da cena.</summary>
     public static IReadOnlyList<Field> LiveFields { get; } = Build(true).ToList().AsReadOnly();
 
     /// <summary>Enumera os campos graváveis. A versão estendida inclui opções e regras que dependem da sessão
@@ -109,6 +127,7 @@ public static class Catalog
         for (int i = 0; i < produce.Length; i++)
             yield return new(farm, $"{produce[i]} · unidades vendidas", 0x711C4 + i * 2, 2, 0, 4095);
 
+        // A ordem define os IDs de 1 a 25. Cada ferramenta ocupa cinco níveis consecutivos.
         var toolChoices = new List<Choice> { new(0, "Vazio") };
         string[] levels = ["", " de cobre", " de prata", " de ouro", " de mystrile"];
         foreach (string tool in tools)
@@ -123,6 +142,8 @@ public static class Catalog
             "Sementes de Magic Red", "Sementes de Toy Flower", "Sementes de Orange Cup", "Sementes de grama"));
         toolChoices.AddRange(NamesAt(0x38, "Vara de pesca", "Vara de pesca melhorada"));
 
+        // Os IDs de itens têm lacunas. O primeiro código de cada grupo é explícito para não deslocar
+        // os seguintes.
         var itemChoices = new List<Choice> { new(0, "Vazio"), new(0x3A, "Pedra"), new(0x3E, "Galho"), new(0x3F, "Madeira") };
         itemChoices.AddRange(NamesAt(0x41, produce[..15]));
         itemChoices.AddRange(NamesAt(0x8B, "Leite pequeno", "Leite médio", "Leite grande", "Queijo pequeno",
@@ -158,6 +179,8 @@ public static class Catalog
         if (extended)
             foreach (var extra in LiveCheats.Fields(toolChoices.AsReadOnly(), itemChoices.AsReadOnly()))
                 yield return extra;
+        // O espaço zero é a mão. Os demais são registros de seis bytes em duas tabelas, uma para cada
+        // tipo.
         for (int slot = 0; slot <= 8; slot++)
         {
             string place = slot == 0 ? "na mão" : $"na mochila {slot}";
@@ -186,12 +209,16 @@ public static class Catalog
         yield return new(animals, "Cavalo · stamina", 0x75B80, 2, 0, 255, Animal: 0x75AD4);
         yield return new(animals, "Peixes no tanque", 0x70D3C, 2, 0, 63);
 
+        // A cor mapeia o limite inferior do intervalo de pontos. Na leitura, os valores entre limites
+        // também são válidos.
         Choice[] hearts = [new(0, "Preto"), new(5000, "Roxo"), new(0x4E20, "Azul"), new(0x7530, "Verde"),
             new(0x9C40, "Amarelo"), new(0xC350, "Laranja"), new(0xEA60, "Vermelho")];
         foreach (var (name, address) in new (string, int)[] { ("Karen", 0x767A0), ("Ann", 0x76EF0),
                      ("Elli", 0x77298), ("Mary", 0x77BBC), ("Popuri", 0x786B4) })
             yield return new(friends, $"{name} · cor do coração", address, 2, 0, ushort.MaxValue, hearts);
 
+        // Entradas nulas preservam a posição física dos registros sem ficha de amizade neste
+        // catálogo.
         string?[] villagers = [null, "Jeff", "Sasha", null, "Saibara", "Gray", "Doug", null, "Doutor", null,
             "Carter", "Cliff", "Basil", "Anna", null, "Barley", "May", "Thomas", "Lillia", "Rick", null,
             "Duke", "Manna", "Ellen", "Gotz", "Kai", "Zack", null, "Harris", "Kano", null, "Louis", "Greg", null,
@@ -216,10 +243,13 @@ public static class Catalog
         }
     }
 
+    /// <summary>Associa os rótulos a códigos consecutivos iniciados em zero.</summary>
     public static Choice[] Names(params string[] labels) => NamesAt(0, labels);
     /// <summary>Obtém o último limiar alcançado. As cores devem continuar ordenadas por pontuação
     /// crescente.</summary>
     public static Choice? HeartColor(Field field, uint points) => field.Choices?.LastOrDefault(choice => choice.Value <= points);
+    /// <summary>Atribui códigos consecutivos a partir do primeiro ID de cada bloco. Mantenha a ordem
+    /// ao traduzir os rótulos.</summary>
     private static Choice[] NamesAt(uint first, params string[] labels) =>
         labels.Select((label, index) => new Choice(first + (uint)index, label)).ToArray();
 }

@@ -8,6 +8,7 @@ if (JourneyRouteChecks.TryExport(args))
 if (CompatibilityChecks.TryRun(args))
     return;
 
+// O cartão sintético usa blocos de 8 KiB. O diretório referencia cada bloco em um quadro de 128 bytes.
 const int block = 8192;
 const int frame = 128;
 
@@ -53,6 +54,7 @@ var parsed = new DiaryCard(original);
 Require(parsed.Diaries.Select(d => d.Number).SequenceEqual([1, 3]));
 var chosen = parsed.Diaries[0];
 var opened = parsed.Open(chosen);
+// Um ciclo de leitura e exportação sem edições deve preservar até os bytes que o editor desconhece.
 Require(parsed.Export(chosen, opened).SequenceEqual(original));
 Require(Catalog.Fields.All(DiaryCard.DiaryData.Supports));
 Require(Catalog.Fields.Select(field => (field.Address, field.Width)).Distinct().Count() == Catalog.Fields.Count);
@@ -72,6 +74,8 @@ foreach (var field in heartFields)
     }
     Require(Catalog.HeartColor(field, 0)?.Value == 0 && Catalog.HeartColor(field, 65535)?.Value == 60000);
 }
+// Confira a extensão de cada escrita. A tarefa do duende divide uma palavra com outros dados,
+// enquanto o valor da galinha deve substituir a palavra inteira, inclusive o byte alto.
 var spriteJob = Find(0x7A638 + 184);
 Require(BinaryPrimitives.ReadUInt16LittleEndian(GameFields.Prepare(spriteJob, 2, (_, _) => 0xA048).Single().Bytes) == 0xA04A);
 var chicken = Find(0x74302);
@@ -81,6 +85,7 @@ Require(Find(0x70CF6).Choices![1].Label == "Segunda" && Find(0x76222 + 26 * 468)
 
 opened.Set(Find(Catalog.Money), 1234567);
 opened.Set(Find(Catalog.Day), 9);
+// Reduzir o teto de energia também ajusta a energia atual e limita a próxima edição.
 opened.Set(Find(Catalog.StaminaMax), 100);
 opened.Set(Find(Catalog.Stamina), 90);
 opened.Set(Find(Catalog.StaminaMax), 50);
@@ -89,6 +94,7 @@ Reject(() => opened.Set(Find(Catalog.Stamina), 51));
 Reject(() => opened.Set(Find(Catalog.Season), 4));
 Reject(() => opened.Set(Find(0x71A9C), 1));
 Reject(() => opened.Set(Find(0x74302), 255));
+// Amplie a mochila, ocupe um espaço extra e tente reduzi-la. Só liberar o espaço permite encolher.
 opened.Set(Find(Catalog.Bag), 2);
 opened.Set(Find(0x71A9C), 1);
 Require(opened.Read(0x71AA0, 2) == 1);
@@ -124,6 +130,7 @@ LiveCheatChecks.Run();
 MineExactLayoutChecks.Run();
 PanelChecks.Run();
 
+// Asserções do percurso sem interface interrompem o executável na primeira divergência.
 static void Require(bool condition)
 {
     if (!condition)
@@ -138,6 +145,7 @@ static void Reject(Action action)
     throw new InvalidOperationException("Era esperado rejeitar a operação.");
 }
 
+// Cada entrada reserva o último byte para o XOR dos 127 anteriores.
 static void Checksum(Span<byte> sector)
 {
     byte check = 0;
@@ -173,6 +181,7 @@ static void AddDiary(byte[] card, int number, int[] blocks)
         var sector = card.AsSpan(blocks[i] * frame, frame);
         bool first = i == 0, last = i == blocks.Length - 1;
         sector[0] = first ? (byte)0x51 : last ? (byte)0x53 : (byte)0x52;
+        // O primeiro bloco de dados é o bloco físico 1, codificado como elo zero. 0xFFFF encerra a cadeia.
         BinaryPrimitives.WriteUInt16LittleEndian(sector[8..], last ? ushort.MaxValue : (ushort)(blocks[i + 1] - 1));
         if (first)
         {

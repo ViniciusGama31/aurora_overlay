@@ -55,7 +55,8 @@ if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $esperado) { throw 'Arquivo d
 
 ## Alterar o projeto
 
-- Leia o [mapa de arquitetura](docs/arquitetura.md) e a [matriz de testes](docs/testes.md) antes de mexer nas integrações.
+- Localize os arquivos e seus testes no [guia do código](docs/guia-do-codigo.md). Consulte o [mapa de arquitetura](docs/arquitetura.md) e os [contratos de dados](docs/contratos.md) antes de alterar uma integração.
+- Escreva os resumos XML em português e documente as unidades, condições de validade e efeitos colaterais relevantes. Para conferir o XML durante a compilação, execute `dotnet build Aurora.slnx -c Release -p:GenerateDocumentationFile=true`. Use a [matriz de testes](docs/testes.md) para escolher os cenários de regressão.
 - Mantenha as regras de domínio independentes da apresentação sempre que possível. Documente decisões e condições de validade no código. Prefira explicar o motivo de um limite à tradução literal de cada instrução.
 - Ao incluir uma ficha, confira categoria, pesquisa, favoritos, atalhos, edição, conflitos e disponibilidade no editor de saves. Atualize o [catálogo](docs/catalogo.md).
 - Correções do guia devem identificar fonte, região e método de verificação. Use textos próprios. Indique o que foi observado em jogo e o que ainda é previsão.

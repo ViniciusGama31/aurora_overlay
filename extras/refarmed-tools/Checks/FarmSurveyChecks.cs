@@ -7,8 +7,10 @@ using static Refarmed.Tools.FarmSurveyReader;
 /// históricas.</summary>
 internal static class FarmSurveyChecks
 {
+    /// <summary>Monta os campos de 16 bits dos registros sintéticos na ordem de bytes da partida.</summary>
     private static void Word(byte[] bytes, int offset, int value) =>
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(offset), (ushort)value);
+    /// <summary>Grava coordenadas com sinal e máscaras de estado de 32 bits nos registros de teste.</summary>
     private static void Number(byte[] bytes, int offset, int value) =>
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(offset), value);
 
@@ -16,8 +18,11 @@ internal static class FarmSurveyChecks
     /// teste.</summary>
     private static byte[] Animal(int kind, int area = 1, int flags = 0)
     {
+        // Os grupos de animais têm tamanhos diferentes. Um registro maior que o real poderia ocultar
+        // uma leitura indevida.
         var actor = new byte[kind is 0x109 or 0x10A ? 180 : kind >= 0x160 ? 184 : 240];
         Word(actor, 0, kind);
+        // O nome usa índices de caracteres de 16 bits e termina com 0xFFFF.
         Word(actor, 4, 1); // B
         Word(actor, 6, 32 + 8); // i
         Word(actor, 8, 32 + 0); // a
@@ -59,6 +64,8 @@ internal static class FarmSurveyChecks
             items[offset + 3] = (byte)index;
             Word(growth, index * FarmOverlay.GrowthSize + 2, 3);
         }
+        // Varie solo e ocupante separadamente. O mesmo solo arado pode representar terreno livre ou
+        // planta madura.
         Tile(1, 0x168, 0x168);
         Tile(2, 0x169, 0x169);
         Tile(3, 0x22, 0x16A);
@@ -83,6 +90,8 @@ internal static class FarmSurveyChecks
         var sprouted = Decode();
         Check(sprouted.Tiles[9].Cover == GroundCover.Dry && sprouted.Tiles[10].Cover == GroundCover.Wet &&
             sprouted.Tiles[11].Cover == GroundCover.Ripe && sprouted.Counts.ToWater == 3, "rega após germinação");
+        // Cruze o mapa com o plano de rega. Após aplicar as mudanças, as duas rotinas devem indicar
+        // zero canteiros secos.
         var changes = OutdoorWatering.Plan(field);
         Check(changes.Count == 3 && changes.Any(w => w.Address == OutdoorWatering.FieldAddress + 9 * 8 + 2 &&
             BinaryPrimitives.ReadUInt16LittleEndian(w.Bytes) == 0x169), "regar apenas estágio intermediário em solo arado");
@@ -100,9 +109,11 @@ internal static class FarmSurveyChecks
             (0xFFFF, GroundCover.Unknown)
         })
             Check(SurveyTile.Classify(item, 0x167, FarmTile.Empty, 0, 3) == kind, $"obstáculo {item:X}");
+        // Cada parte de um obstáculo grande ocupa sua própria célula, inclusive longe da origem do objeto.
         for (int id = 0x16C; id <= 0x174; id++)
             Check(SurveyTile.Classify(id, 0x168, FarmTile.Empty, 0, 3) == (id < 0x172 ? GroundCover.Rock : GroundCover.Stump),
                 "partes de rocha ou toco " + id);
+        // Um passo à direita e um para baixo variam os eixos do mundo em sentidos opostos.
         Check(FarmPoint.FromWorld(-4400, 1600) == new FarmPoint(0, 0) &&
             FarmPoint.FromWorld(-4000, 1200) == new FarmPoint(1, 1) && !FarmPoint.FromWorld(999999, 0).Plausible,
             "orientação e escala do campo");
@@ -118,12 +129,15 @@ internal static class FarmSurveyChecks
         var first = Read(dog)!;
         Check(first is { Species: FarmSpecies.Dog, Name: "Bia", Affection: 75, Point: not null, ObservedAt: 370 } &&
             first.Details.Contains("81/255") && first.Pending!.Contains("treinar"), "posição, nome e treino do cachorro");
+        // Animais carregados, montados ou em eventos não podem manter marcadores livres no terreno.
         Check(Read(Animal(0x106, flags: 0x20000)) is { Point: null, Location: "No colo" } &&
             Read(Animal(0x106, flags: 0x400)) is { Point: null, Location: "Em evento" }, "colo e evento sem marcador");
         Check(Read(Animal(0x15F, 3)) is { Species: FarmSpecies.Horse, Point: null, Location: "Estábulo" } &&
             Read(Animal(0x15F), riding:true)?.Point == null, "estábulo e cavalo montado");
         Check(Read(Animal(0x109, 4), box:true) is { Species: FarmSpecies.Hen, Point: null, Pending: null } &&
             Read(Animal(0x109, 1))!.Pending!.Contains("alimento"), "galinha e comedouro");
+        // Compare o mesmo registro antes e depois de adoecer ou iniciar uma gestação. A tarefa de
+        // ordenha muda com a condição.
         var cow = Animal(0x162, 5, 16);
         Check(Read(cow) is { Species: FarmSpecies.Cow, Pending: { } pending } && pending.Contains("ordenhar"), "vaca apta");
         Check(!Read(Animal(0x162, flags: 8))!.Details.Contains("Ordenhada"), "tentativa sem alimento anterior não prova ordenha");
@@ -146,6 +160,8 @@ internal static class FarmSurveyChecks
         Number(dog, 56, int.MaxValue);
         Check(Read(dog)?.Point == null, "coordenada inválida");
 
+        // Simule a saída da fazenda sem nova coordenada. O histórico deve preservar a hora da
+        // observação original.
         var trail = new FarmTrail();
         var live = new FarmSurvey("fazenda-A", 7, 370, 1, new(4, 5), map, [first], "", new(1, 2), 0);
         var away = live with { Area = 2, Minute = 380, Player = null, Field = null, BasketPoint = null,
@@ -154,6 +170,8 @@ internal static class FarmSurveyChecks
         var past = trail.Publish(away);
         Check(past is { Outside: 0, LastSeen: 1, Player: null, BasketPoint: null } && past.Field == map &&
             past.Animals.Single() is { Historical: true, ObservedAt: 370, Pending: null }, "histórico sem inventar cuidados ou posição");
+        // Recomece com uma observação válida antes de testar cada causa independente de invalidação do
+        // histórico.
         Check(trail.Publish(away with { Animals = [first with { Point = null, Key = "substituto" }] }).LastSeen == 0,
             "troca de animal no mesmo espaço");
         trail.Publish(live);
@@ -164,6 +182,8 @@ internal static class FarmSurveyChecks
         Check(trail.Publish(away with { Date = 8 }) is { Field: null, LastSeen: 0 }, "troca de dia");
         trail.Publish(live);
         Check(trail.Publish(away with { Identity = "fazenda-B" }) is { Field: null, LastSeen: 0 }, "troca de fazenda");
+        // A virada de meia-noite ainda integra o mesmo dia agrícola e não significa volta a um estado
+        // anterior.
         trail.Publish(live with { Minute = 1435 });
         Check(trail.Publish(away with { Minute = 10 }).LastSeen == 1, "meia-noite antes do amanhecer");
         trail.Reset();
@@ -181,6 +201,8 @@ internal static class FarmSurveyChecks
             var all = new FarmResident[actors.Length];
             for (int j = 0; j < all.Length; j++)
                 all[j] = ReadAnimal(actors[j], j, 1, 370, false, false, false)!;
+            // Amostre o terreno a cada seis ciclos e os animais em todos eles, mantendo separadas as
+            // duas frequências.
             if (i % 6 == 0) map = Decode();
             var next = trail.Publish(live with { Animals = all, Field = map });
             if (next.Outside != 32 || next.Field!.Tiles.Length != 1125) throw new InvalidOperationException("Leitura inconsistente.");
@@ -188,6 +210,8 @@ internal static class FarmSurveyChecks
         }
         double elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         long allocation = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        // Ordene a duração dos ciclos para obter o percentil 95. As alocações medidas são da thread
+        // desta suíte.
         Array.Sort(timings);
         Console.WriteLine($"Mapa da fazenda · {checks} verificações · {cycles} atualizações sintéticas de 32 animais e {cycles / 6} grades " +
             $"em {elapsed:F1} ms · P95 {timings[cycles * 95 / 100 - 1]:F3} ms · {allocation / cycles:N0} bytes/atualização (sem WPF).");

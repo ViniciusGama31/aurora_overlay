@@ -21,6 +21,7 @@
     <Compile Include="../Cheats/PanelCatalog.cs" Link="Interface/PanelCatalog.cs" />
     <Compile Include="../Cheats/GuideCatalog.cs" Link="Interface/GuideCatalog.cs" />
     <Compile Include="../Cheats/EffectSettings.cs" Link="Interface/EffectSettings.cs" />
+    <!-- ProfileStore procura os mesmos nomes lógicos no assembly do launcher e no de testes. -->
     <EmbeddedResource Include="../compatibility/*.json" LogicalName="RefarmedTools.Compatibility.%(Filename).json" />
   </ItemGroup>
 </Project>

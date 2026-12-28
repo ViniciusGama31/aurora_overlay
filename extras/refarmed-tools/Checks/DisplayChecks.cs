@@ -11,6 +11,7 @@ internal static class DisplayChecks
     {
         static AuroraDisplay Screen(string id, int x, int y, int w, int h, bool primary = false)
         {
+            // Reserve 48 pixels para a barra de tarefas. A área útil difere da resolução física.
             var bounds = new Native.Rect { Left = x, Top = y, Right = x + w, Bottom = y + h };
             return new(id, id, bounds, bounds with { Bottom = y + h - 48 }, primary);
         }
@@ -25,11 +26,13 @@ internal static class DisplayChecks
             panel.Work.Left == -1024 && panel.Work.Bottom == 1232 && panel.Portrait, "Retrato à esquerda");
         Require(Resolve([panel, game, other], new(), null) == (game, panel), "Terceira tela acima");
         Require(Resolve([game, other], new(), other) == (other, game), "Respeitar o monitor atual do jogo");
+        // O destino explícito ausente deve continuar vazio, mesmo com uma terceira tela disponível.
         Require(Resolve([game, other], pair, game) == (game, null), "Manter oculto se a tela escolhida sair");
         Require(Resolve([other, panel], pair, other) == (null, null), "Monitor do jogo ausente");
         // A identidade do monitor precisa sobreviver à troca de seu nome de exibição no Windows.
         var moved = panel with { Name = "Tela 3" };
         Require(Resolve([other, moved, game], pair, other) == (game, moved), "Reconectar com outra numeração");
+        // Mesmo monitor, espelhamento e IDs ambíguos podem sobrepor o painel ao jogo.
         Require(Resolve([game, panel], pair with { PanelId = "A" }, null) == (game, null), "Destinos coincidentes");
         Require(Resolve([game, game with { Id = "B" }], pair, null) == (game, null), "Telas espelhadas");
         Require(Resolve([game, panel, other with { Id = "b" }], pair, null) == (game, null), "ID repetido");
@@ -59,6 +62,7 @@ internal static class DisplayChecks
         Console.WriteLine("Verificações de destinos, desconexão e configuração de telas concluídas.");
     }
 
+    /// <summary>Identifica o cenário de topologia ou persistência que falhou no relatório da suíte.</summary>
     private static void Require(bool condition, string label)
     {
         if (!condition)

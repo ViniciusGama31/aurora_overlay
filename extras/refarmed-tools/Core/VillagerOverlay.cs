@@ -6,15 +6,25 @@ namespace Refarmed.Tools;
 /// <summary>Identidade estável no jogo, nome de exibição e termos alternativos da pesquisa.</summary>
 public sealed record Villager(short Id, string Name, string Aliases)
 {
+    /// <summary>Mostra o nome principal na seleção sem misturar os apelidos usados pela
+    /// busca.</summary>
     public override string ToString() => Name;
 }
 
 /// <summary>Catálogo e rotinas de referência para os cartões de localização dos moradores.</summary>
 public static class VillagerOverlay
 {
+    /// <summary>Início dos registros de moradores, anterior aos campos de amizade no
+    /// catálogo.</summary>
     public const int Address = 0x76220;
+    /// <summary>Distância em bytes entre registros, incluindo o itinerário diário de cada
+    /// ator.</summary>
     public const int ActorSize = 468;
+    /// <summary>Número de registros físicos, incluindo os que não aparecem na lista de
+    /// acompanhamento.</summary>
     public const int ActorCount = 37;
+    /// <summary>Moradores selecionáveis. Use o ID de cada registro para localizar o ator, pois a
+    /// lista omite alguns índices.</summary>
     public static IReadOnlyList<Villager> People { get; } =
     [
         new(1, "Jeff", ""), new(2, "Sasha", ""), new(3, "Karen", ""), new(4, "Saibara", "Ferreiro"),
@@ -45,10 +55,14 @@ public static class VillagerOverlay
             BinaryPrimitives.ReadInt16LittleEndian(actor) != id ||
             BinaryPrimitives.ReadUInt32LittleEndian(actor[44..]) != area)
             return false;
+        // A área atribuída não basta. O bit 0x1000 seleciona qual indicador de presença conferir no
+        // ator.
         ushort flags = BinaryPrimitives.ReadUInt16LittleEndian(actor[30..]);
         return (flags & ((flags & 0x1000) != 0 ? 0x0800 : 0x0100)) != 0;
     }
 
+    /// <summary>Datas em que a previsão de rotina deve ser suspensa. A estação começa em zero e o
+    /// dia em um.</summary>
     public static bool Festival(int season, int day) => season switch
     {
         0 => day is 1 or 8 or 14 or 18 or 22,
@@ -58,7 +72,11 @@ public static class VillagerOverlay
         _ => false
     };
 
+    /// <summary>Período de permanência em um local, em minutos, com início inclusivo e fim
+    /// exclusivo.</summary>
     private sealed record Slot(int Start, int End, string Place);
+    /// <summary>Agrupa os intervalos de uma mesma regra de dia e clima. Lacunas entre horários ficam
+    /// sem previsão.</summary>
     private sealed record Routine(string Day, Slot[] Slots);
     private static readonly Dictionary<short, Routine[]> Routines = Parse();
 
@@ -69,6 +87,8 @@ public static class VillagerOverlay
         if (festival || weather is < 0 or > 2 || weekday is < 0 or > 6 || minute is < 0 or > 1439 ||
             id == 25 && season != 1 || !Routines.TryGetValue(id, out var schedules))
             return null;
+        // Estenda a madrugada até as 06h do dia de trabalho seguinte para manter os intervalos em
+        // ordem.
         if (minute < 360)
             minute += 1440;
         foreach (var schedule in schedules)
@@ -94,11 +114,15 @@ public static class VillagerOverlay
                 return new Slot(ParseTime(range[0]), ParseTime(range[1]), parts[1]);
             }).ToArray())).ToArray());
 
+    /// <summary>Converte HHmm em minutos. O fim aberto corresponde às 06h do dia seguinte, ou 1.800
+    /// minutos.</summary>
     private static int ParseTime(string value) => value == "*" ? 1800 :
         int.Parse(value[..2], CultureInfo.InvariantCulture) * 60 + int.Parse(value[2..], CultureInfo.InvariantCulture);
 
-    // Factual agenda intervals transcribed from harvestmoonbtn.com.br/aldeoes and /garotas.
-    // The first matching day/weather rule owns the gaps between its intervals.
+    // Fontes dos intervalos: harvestmoonbtn.com.br/aldeoes e /garotas.
+    // Formato de cada linha: ID | regra | intervalos HHmm-HHmm=local separados por ponto e vírgula.
+    // A regra usa os dias 0 a 6, prefixo r para chuva e * como padrão. No fim do horário, * vale 06h do dia seguinte.
+    // A primeira regra aplicável prevalece até nas lacunas. Não complete esses horários com uma regra posterior.
     private const string Agenda = """
 1|2|0600-1000=Supermercado;1050-1300=Igreja;1345-1610=Clínica;1630-*=Supermercado
 1|0|0600-1310=Supermercado;1400-1600=Hospedaria;1650-*=Supermercado

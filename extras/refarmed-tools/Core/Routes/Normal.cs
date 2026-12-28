@@ -1,10 +1,12 @@
 namespace Refarmed.Tools;
 
+// O livro Normal cobre 360 dias. O mesmo índice de metas é preenchido em duas etapas para
+// abranger os três anos.
 public static partial class JourneyRoutes
 {
     /// <summary>Preenche o primeiro ano do roteiro Normal. As chaves dos cultivos também identificam os lotes
     /// no planejamento.</summary>
-    // https://harvestmoonbtn.com.br/detonado-normal
+    /// <seealso href="https://harvestmoonbtn.com.br/detonado-normal">Roteiro de referência</seealso>
     private static void Normal(RouteBook b)
     {
         b.Season(1, 0, Livestock + "Venda a produção madura, brotos de bambu e ervas azuis. Regue as mudas. Limpe o campo aos poucos, preservando uma pedra.");
@@ -24,7 +26,7 @@ public static partial class JourneyRoutes
         b.Day("112a", 12, "Começar a criação de galinhas", "Compre a primeira galinha e cinco porções de ração. Incube o primeiro ovo e venda os seguintes enquanto a incubadora estiver ocupada.", "chickens>=1");
         b.Day("113", 12, "Repor nabos e ração", "Use o espaço da primeira colheita para outros cinco pacotes de nabo. Reforce o estoque da granja.");
         b.Day("116", 14, "Conferir o festival de primavera", "Se ainda não tiver cozinha ou biscoitos, use o tempo livre para os cuidados de rotina.");
-        // The dated paragraph and the quick index disagree. One date window avoids duplicate orders.
+        // O texto do dia e o índice divergem. Uma janela evita gerar duas encomendas para a mesma ferramenta.
         b.Window("119", 15, 16, "Solicitar machado de cobre", "O resumo aponta o dia 15 e o texto usa a receita dos pepinos do dia 16. Leve cobre, machado treinado e 1.000 G ao Saibara.", "tool:axe>=1");
         b.Day("120", 16, "Atender ao pedido de Thomas", "Se aceitou a encomenda, separe três nabos. Venda a sobra com os pepinos e plante mais cinco pacotes.", spoiler: true);
         b.Window("675", 11, 17, "Comprar a mochila média", "O texto permite antecipar a compra assim que tiver saldo. O índice marca o dia 17. Passe no supermercado uma vez.", "bag>=1");
@@ -42,6 +44,7 @@ public static partial class JourneyRoutes
 
         b.Season(1, 1, Livestock + Fieldwork + "Venda as ervas vermelhas e corte madeira na montanha. Confira a previsão de tempestade.");
         b.Day("180", 1, "Tentar a vitória na natação", "Vá à praia após a rotina. Alterne impulso e recuperação do fôlego. A Power Berry é opcional.", spoiler: true);
+        // A regra normal-183 usa os três lotes de cada hortaliça. A flor é uma recomendação à parte.
         b.Day("183", 2, "Preparar a lavoura de verão", "Use nove canteiros com três pacotes de abacaxi, três de milho e três de tomate. Separe a Pink Cat dos vegetais.");
         b.Day("183w", 2, "Buscar o regador e irrigar", "Retire o regador da ferraria. Reabasteça antes de regar todos os canteiros.", at: 600);
         b.Day("183c", 2, "Pedir a ampliação do galinheiro", "Confira a madeira e o saldo com Gotz. O roteiro prevê a entrega no dia 6.", "coopExpanded");
@@ -114,6 +117,7 @@ public static partial class JourneyRoutes
         b.Window("419d", 1, 30, "Conseguir a máquina de maionese", "Com a obra e o galinheiro prontos, leve adamantita à ferraria.");
         b.Window("420", 1, 18, "Preparar o cavalo adulto", "Mantenha pelo menos oito corações e cavalgue diariamente assim que ele crescer.");
         b.Day("423", 2, "Plantar seis canteiros de repolho", "Procure Won para as sementes, já que o supermercado fecha neste dia.");
+        // O plano de hoje inclui só quatro pacotes de batata. A etapa 434 cobre os dois replantios.
         b.Day("427", 3, "Diversificar o plantio de primavera", "Planeje três pacotes de pepino, um de nabo e doze de batata. Plante quatro de batata por vez e guarde nabos na geladeira.");
         b.Day("430", 8, "Ir ao Festival da Deusa", "Se quiser companhia, faça o convite na véspera.");
         b.Window("434", 11, 29, "Fazer duas reposições de batata", "Venda cada lote maduro e replante quatro pacotes até completar os doze. Confira se o morango foi liberado.");
@@ -143,7 +147,7 @@ public static partial class JourneyRoutes
         b.Season(3, 1, routine);
         b.Window("594", 1, 30, "Cultivar abóboras", "Use as sementes liberadas no verão anterior.");
         b.Window("595", 1, 30, "Concluir o livro de receitas", "Confira o registro dos pratos, inclusive os que dependem de ingredientes guardados.", "recipes>=64");
-        // No seasonal milestones in the last two seasons. Keep routines distinct from Aurora suggestions.
+        // Nas duas últimas estações o guia mantém apenas as rotinas. Sugestões adicionais pertencem à Jornada.
         b.Season(3, 2, routine);
         b.Season(3, 3, Livestock + "Corte troncos conforme a necessidade. No próximo ano virá a avaliação da fazenda.");
     }

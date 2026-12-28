@@ -12,6 +12,8 @@ internal static class JourneyReadingChecks
     {
         JourneyPortChecks.Run();
         var ram = new byte[PortProfile.RamSize];
+        // A edição de amanhã e a prevenção contínua de tempestades são caminhos separados. A chuva
+        // comum deve ser preservada.
         var weatherField=Catalog.LiveFields.Single(f=>f.Address==Catalog.Weather);
         foreach (uint value in new uint[]{0,1,2,3,4})
         {
@@ -40,6 +42,7 @@ internal static class JourneyReadingChecks
         void Flag(int id) => ram[0x6C870 + id / 8] |= (byte)(1 << (id % 8));
         JourneySnapshot Sample() => JourneyReading.Decode(Read, "sessão") ??
             throw new InvalidDataException("A amostra válida da Jornada foi recusada.");
+        // Uma recusa deve acontecer ao preparar o lote, antes de qualquer alteração na imagem sintética.
         void Reject(JourneySnapshot preview, int[] ids, string session = "sessão")
         {
             try { JourneyReading.PrepareGifts(preview, ids, Read, session, []); }
@@ -52,6 +55,7 @@ internal static class JourneyReadingChecks
                 throw new InvalidDataException($"Falhou a leitura da Jornada de {what}.");
         }
 
+        // Use o último dia do inverno e uma quantia acima de 65.535 G para conferir índices e larguras.
         Set(Catalog.Year, 1);
         Set(Catalog.Day, 29);
         Set(Catalog.Season, 3);
@@ -74,6 +78,8 @@ internal static class JourneyReadingChecks
             "calendário e jogador");
         Expect(start is { ToWater: null, ToHarvest: null, FarmScore: 0, Married: false, Engaged: false },
             "fazenda fora de cena e família");
+        // Passe do estado sem compromisso ao noivado e depois ao casamento, verificando indicadores
+        // independentes.
         Set(0x71CCA, 3);
         Expect(Sample() is { Engaged: true, Married: false }, "noivado");
         ram[0x6C873] = 0;
@@ -84,6 +90,8 @@ internal static class JourneyReadingChecks
         Set(0x7AFAE, 0);
         Set(0x7AFB0, 3);
         Set(0x7AFB8, 1);
+        // Combine uma pretendente, um familiar e um duende para cobrir os três formatos de registro de
+        // afeição.
         Set(0x767A0 - 4, 3);
         Set(0x767A0, 65535);
         Set(0x767A0 - 4 + 30, 0x400);
@@ -96,6 +104,7 @@ internal static class JourneyReadingChecks
         Set(0x70D0A, 2);
         Set(0x70D0C, 1);
         Set(0x70D30, 1 << 11);
+        // Complete os componentes da nota máxima antes de testar a exclusão de registros e dados inválidos.
         for (int i = 0; i < 64; i++)
             Set(0x71318 + 22 * i, 0xAD + i);
         Set(0x712BC, 10);
@@ -119,11 +128,13 @@ internal static class JourneyReadingChecks
             && full.Values["sheep"] == 13 && full.Values["basket"] == 1, "nota, afeição e eventos");
         Expect(full.Values["tool:axe"] == 4 && full.Values["tool:watering-can"] == 4 &&
             full.Values["tool:hammer"] == 1 && full.Values["tool-id:17"] == 1, "ferramentas");
+        // Uma galinha reservada reduz a nota. Uma contagem impossível de frutas invalida o cálculo inteiro.
         Set(0x742EC + 0x36, 1 << 9);
         Expect(Sample().FarmScore == 99, "exclusão de galinha reservada");
         Set(0x712BC, 11);
         Expect(Sample() is { Berries: null, FarmScore: null }, "nota indisponível com fruta inválida");
 
+        // Repita o mesmo item na mão, mochila, geladeira e armário para testar as somas por origem.
         Set(0x71A8A, 0x41);
         Set(0x71AC0, 0x41);
         Set(0x71AC4, 7);
@@ -134,6 +145,7 @@ internal static class JourneyReadingChecks
         var small = Sample();
         Expect(small is { Capacity: 2, FreeSlots: 1, InventoryComplete: true } && small.Bag[0x41] == 8
             && small.Storage[0x41] == 21, "pilhas, mão, geladeira e armário");
+        // Recuse lotes sem espaço, de outra sessão, com itens inválidos ou com o ovo de missão.
         Reject(small, [0x41, 0x42]);
         Reject(small, [], "sessão");
         Reject(small, [0x41], "outra sessão");
@@ -146,6 +158,7 @@ internal static class JourneyReadingChecks
         var medium = Sample();
         Expect(medium is { Capacity: 4, FreeSlots: 3 }, "mochila média");
         Reject(medium, [0x122, 0x41, 0x125]);
+        // O relógio pode avançar sem invalidar uma prévia se o dia e os itens permanecerem iguais.
         Set(Catalog.Time, 400);
         List<LiveEntry> checks = [];
         // A prévia em grupo precisa reservar espaços distintos até quando duas unidades têm o mesmo
@@ -154,6 +167,7 @@ internal static class JourneyReadingChecks
         Expect(gifts.Count == 3 && gifts[0].Address == 0x71AC6 && gifts[1].Address == 0x71ACC &&
             gifts[2].Address == 0x71AD2 && gifts[0].Bytes.AsSpan().SequenceEqual(new byte[] { 0x22, 1, 0, 0, 1, 0 })
             && gifts[1].Bytes[0] == 0x41 && Sample().BagToken == medium.BagToken, "prévia sem efeitos colaterais");
+        // Mude isoladamente a ocupação, a quantidade, o estoque e a data entre a prévia e a confirmação.
         Set(0x71AC6, 0x43);
         Reject(medium, [0x41]);
         Expect(checks.Any(e => !Read(e.Address, e.Expected.Length).AsSpan().SequenceEqual(e.Expected)),
@@ -196,12 +210,15 @@ internal static class JourneyReadingChecks
                 throw new InvalidDataException("Leitura diária incorreta para " + what);
         }
 
+        // Uma amostra sem animais ou objetos carregados não deve produzir falsas tarefas pendentes.
         var empty = Sample();
         Expect(!empty.Facts.ContainsKey("dogHeld") && !empty.Facts.ContainsKey("horseCalled") &&
             !empty.Facts.ContainsKey("barnFed") && !empty.Facts.ContainsKey("hensFed") &&
             !empty.Facts.ContainsKey("fishFed") && !empty.Values.ContainsKey("watered") &&
             !empty.Values.ContainsKey("spawn:88"), "ausência de dados");
 
+        // Alterne os bits do mesmo registro para detectar inversões entre os indicadores de presente e
+        // conversa.
         const int karen = 0x7679C;
         Set(karen, 3);
         Set(karen + 30, 0x200);
@@ -224,6 +241,8 @@ internal static class JourneyReadingChecks
         Expect(!pets.Facts["dogCalled"] && pets.Facts["dogHeld"] && pets.Facts["horseCalled"] &&
             !pets.Facts["horseBrushed"], "cão devolvido ao chão e cavalo chamado");
 
+        // Use uma galinha e um pinto, uma vaca no celeiro e uma ovelha no terreno para isolar as
+        // condições de cuidado.
         const int coop = 0x742EC, barn = 0x749F4;
         Set(coop, 0x109);
         Set(coop + 48, 4);
@@ -259,6 +278,7 @@ internal static class JourneyReadingChecks
         Expect(chores.Facts["cowsMilked"] && chores.Values["woolSheep"] == 0 &&
             !chores.Facts["fishFed"] && !chores.Facts["honeyTaken"], "ordenha, tosquia e indicadores limpos");
 
+        // A presença na mina depende do par mapa e área. A sala sem escavação compartilha o mapa de Inverno.
         Word(0xA0464, 0x000C000B);
         Set(0x71A8A, 0x58);
         var field = Sample(new([FarmTile.Growing | FarmTile.Watered, FarmTile.Empty], 0, 0));
@@ -271,6 +291,8 @@ internal static class JourneyReadingChecks
         Word(0xA0464, 0x00420037);
         Expect(!Sample().Facts["inMine"], "sala sem escavação");
 
+        // Cada grupo guarda um endereço de início e uma quantidade. Os objetos ocupam 24 bytes na
+        // tabela sintética.
         const int runs = 0x7A5C4, table = 0x4ED04;
         void Run(int group, int start, int length)
         {
@@ -288,6 +310,7 @@ internal static class JourneyReadingChecks
         Run(12, 138, 11);
         Run(13, 149, 9);
         Run(16, 175, 10);
+        // Distribua variantes por várias áreas e estações, com uma parte das unidades já recolhida.
         ObjectAt(1, 1, 0x57, 0x4A9);
         ObjectAt(134, 52, 0x5D, 0x14AE);
         ObjectAt(144, 12, 0x5D, 0x14AF);
@@ -305,10 +328,13 @@ internal static class JourneyReadingChecks
         var fall = Sample();
         Expect(fall.Values["spawn:88"] == 0 && fall.Values["picked:88"] == 0 &&
             fall.Values["spawn:87"] == 1 && fall.Values["picked:92"] == 1, "coleta do outono");
+        // Um objeto que ultrapassa o fim da imagem invalida as contagens dependentes daquela tabela.
         Word(runs, 0x801FFFFC);
         Expect(!Sample().Values.ContainsKey("eggsLeft") && !Sample().Values.ContainsKey("spawn:88"),
             "ponteiro além do limite, sem ler memória externa");
 
+        // Duas unidades a 50 G explicam um saldo de 100 G. Remover uma delas sem alterar o saldo torna
+        // a lista inconclusiva.
         Set(0x711F8, 100);
         Expect(!Sample().Facts["binKnown"], "saldo sem lista de envio");
         Set(0x9C828, 100);

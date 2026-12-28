@@ -4,11 +4,23 @@ namespace Refarmed.Tools;
 
 /// <summary>Conjunto combinável de minérios extras disponíveis para a mina de inverno.</summary>
 [Flags]
-public enum MineOre { Mystrile = 1, Orichalcum = 2, Adamantite = 4, All = 7 }
+public enum MineOre
+{
+    /// <summary>Inclui mystrile nos andares selecionados.</summary>
+    Mystrile = 1,
+    /// <summary>Inclui oricalco na distribuição temporária.</summary>
+    Orichalcum = 2,
+    /// <summary>Inclui adamantita na distribuição temporária.</summary>
+    Adamantite = 4,
+    /// <summary>Combinação padrão dos três minérios selecionáveis.</summary>
+    All = 7
+}
 
 /// <summary>Seleção de minérios e intervalo inclusivo de andares numerados a partir de 1.</summary>
 public sealed record MineSettings(MineOre Ores = MineOre.All, int First = 1, int Last = 10)
 {
+    /// <summary>Exige ao menos um minério permitido e um intervalo ordenado dentro dos dez
+    /// andares.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Valid => (int)Ores is >= 1 and <= 7 && First is >= 1 and <= 10 && Last >= First && Last <= 10;
 }
@@ -18,9 +30,12 @@ public static class SceneCheats
 {
     private const int Overlay = 0xB7E20;
     private const int MineArea = 0xA0464;
+    /// <summary>IDs das duas áreas que compartilham a cena de mineração.</summary>
     public const uint WinterMineArea = 0x37, WaterfallMineArea = 0x43;
     internal const int MineFloor = 0x12D110;
+    /// <summary>Endereço inicial da tabela de pesos da mina de inverno.</summary>
     public const int MineWeights = 0x128088;
+    /// <summary>Dez andares de oito pesos, com dois bytes por peso.</summary>
     public const int MineTableSize = 160;
     private const int SwimState = 0xBFE34;
     private const int SwimFinishX = 0xBFE64;
@@ -60,7 +75,8 @@ public static class SceneCheats
                 {
                     int row = (floor - 1) * 8;
                     Array.Clear(weights, row, 6);
-                    // The first native weight on floor 10 already consumes all 100 outcomes.
+                    // No décimo andar o primeiro peso original já consome os 100 resultados.
+                    // Preserve essa ausência de sorteios nas duas últimas colunas.
                     if (floor == 10)
                         weights[row + 6] = weights[row + 7] = 0;
                     // Divida o saldo entre os minérios escolhidos e atribua o resto ao último, mantendo a
@@ -77,9 +93,14 @@ public static class SceneCheats
         return tables;
     }
 
+    /// <summary>Confere a cena de mineração e o código da mina de inverno. A transição de andar é
+    /// validada à parte.</summary>
     public static bool InWinterMine(Func<int, int, uint> read) => read(Overlay, 4) == 6 && read(MineArea, 2) == WinterMineArea;
 
+    /// <summary>Confere a cena de mineração e o código da mina da cachoeira.</summary>
     public static bool InWaterfallMine(Func<int, int, uint> read) => read(Overlay, 4) == 6 && read(MineArea, 2) == WaterfallMineArea;
+    /// <summary>Valida o índice do andar e a ausência de indicadores de transição depois de
+    /// identificar a mina.</summary>
     public static bool StableMineFloor(Func<int, int, uint> read) =>
         read(MineFloor, 2) < 10 && (read(0x12D510, 4) & 0xE000) == 0;
 
@@ -92,7 +113,11 @@ public static class SceneCheats
         uint floor = read(MineFloor, 2);
         return floor < 10 ? (int)floor + 1 : null;
     }
+    /// <summary>Compara a tabela inteira com os bytes originais, inclusive as linhas de outros
+    /// andares.</summary>
     public static bool OriginalMineTable(ReadOnlySpan<byte> table) => table.SequenceEqual(OriginalTable);
+    /// <summary>Confirma que a distribuição observada corresponde à seleção dos minérios e dos
+    /// andares.</summary>
     public static bool MatchesMineTable(ReadOnlySpan<byte> table, MineSettings settings) =>
         MineTables.TryGetValue(settings, out var expected) && table.SequenceEqual(expected);
     /// <summary>Aceita apenas a distribuição original ou uma das variações conhecidas do Aurora.</summary>
@@ -106,6 +131,8 @@ public static class SceneCheats
         return false;
     }
 
+    /// <summary>Expõe os comandos condicionados à cena. O seletor binário da mina representa uma
+    /// alteração de toda a tabela de pesos.</summary>
     internal static IEnumerable<Field> Fields()
     {
         yield return new("Mineração", "Minérios e andares da mina de inverno", MineWeights, 2, 0, 1,
@@ -114,6 +141,8 @@ public static class SceneCheats
         yield return new("Festivais", "Sumô de galinhas · derrubar adversária", SumoOpponentY, 2, 0, 0, Rule: LiveRule.Sumo);
     }
 
+    /// <summary>Reconhece somente as cenas de natação e sumô, independentemente da fase da
+    /// disputa.</summary>
     public static bool IsFestival(Func<int, int, uint> read) => IsSwimming(read) || IsSumo(read);
 
     /// <summary>Confere se a escavação ou a rodada do festival está na fase apropriada para receber o
@@ -131,14 +160,20 @@ public static class SceneCheats
         _ => false
     };
 
+    /// <summary>Reconhece a cena de natação pelo identificador, ponto de entrada e instruções
+    /// iniciais, já que a região é compartilhada.</summary>
     private static bool IsSwimming(Func<int, int, uint> read) => read(Overlay, 4) == 11 &&
         read(Overlay + 4, 4) == 0x800B7F7C && read(0xB7EB4, 4) == 0x27BDFFE0 &&
         read(0xB7EB8, 4) == 0xAFBF0018;
 
+    /// <summary>Confere a identificação e as instruções da cena de sumô antes de interpretar os
+    /// campos da luta.</summary>
     private static bool IsSumo(Func<int, int, uint> read) => read(Overlay, 4) == 8 &&
         read(Overlay + 4, 4) == 0x800B7F74 && read(0xB7ED8, 4) == 0x27BDFFE8 &&
         read(0xB7EDC, 4) == 0xAFBF0014;
 
+    /// <summary>Reconstrói a tabela em leituras de quatro bytes, preservando a ordem usada por <see
+    /// cref="Encode"/>.</summary>
     private static byte[] ReadMineTable(Func<int, int, uint> read)
     {
         var table = new byte[MineTableSize];
@@ -147,8 +182,12 @@ public static class SceneCheats
         return table;
     }
 
+    /// <summary>Retorna zero para a tabela original e um para qualquer diferença. A autorização da
+    /// alteração exige uma tabela reconhecida.</summary>
     internal static uint MineChoice(Func<int, int, uint> read) => OriginalMineTable(ReadMineTable(read)) ? 0u : 1u;
 
+    /// <summary>Converte o seletor binário para a configuração padrão ou para o pedido de
+    /// restauração.</summary>
     internal static GameWrite MineWrite(uint enabled) => MineWrite(enabled == 1 ? new MineSettings() : null);
 
     /// <summary>Prepara a tabela selecionada para a visita. Uma seleção ausente solicita a restauração da
@@ -156,6 +195,8 @@ public static class SceneCheats
     public static GameWrite MineWrite(MineSettings? settings) =>
         new(MineWeights, (byte[])(settings is null ? OriginalTable : MineTables[settings]).Clone());
 
+    /// <summary>Serializa cada peso em dois bytes na ordem little-endian para comparação ou aplicação
+    /// da tabela completa.</summary>
     private static byte[] Encode(ushort[] weights)
     {
         var bytes = new byte[weights.Length * 2];

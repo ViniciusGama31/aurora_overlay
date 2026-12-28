@@ -26,8 +26,6 @@ internal sealed partial class Companion
         RunIntegrated(() => saveDisplay(choice));
     }
 
-    // The launcher can change the requested layout while another app has focus.
-    // Apply it only after the player selects the game again.
     /// <summary>
     /// Decide entre aplicar a preferência local, aguardar o foco da partida ou iniciar a troca de tela.
     /// </summary>
@@ -41,6 +39,7 @@ internal sealed partial class Companion
         }
         if (Native.GetForegroundWindow() != integratedGame)
         {
+            // O launcher pode ter o foco. O laço de atualização só executará o pedido ao voltar ao jogo.
             requestedDisplay = choice;
             status.Text = "Volte ao jogo para aplicar a exibição escolhida.";
             return;
@@ -48,6 +47,7 @@ internal sealed partial class Companion
         SwitchDisplayAsync(choice);
     }
 
+    /// <summary>Alterna o modo ativo, conservando o último par de monitores escolhido.</summary>
     private void ToggleDisplay() => ChangeDisplay(displayChoice with { Dual = !dual });
 
     /// <summary>
@@ -59,6 +59,7 @@ internal sealed partial class Companion
         requestedDisplay = null;
         bool recovering = recoveringLayout;
         recoveringLayout = false;
+        // Na recuperação, mesmo uma preferência idêntica pode exigir reposicionar as janelas.
         if (!recovering && dual == choice.Dual && (!dual || choice == displayChoice))
         {
             RememberDisplay(choice);
@@ -163,8 +164,8 @@ internal sealed partial class Companion
     /// </summary>
     private nint DisplayMessage(nint hwnd, int msg, nint wp, nint lp, ref bool handled)
     {
-        // WM_DISPLAYCHANGE or SPI_SETWORKAREA. Do not let Windows relocate
-        // a disconnected dashboard on top of the game while displays settle.
+        // WM_DISPLAYCHANGE indica troca de resolução ou monitor. WM_SETTINGCHANGE com
+        // SPI_SETWORKAREA também ocorre ao mudar a área reservada à barra de tarefas.
         if (dual && (msg == 0x007e || msg == 0x001a && wp == 0x002f))
         {
             panelCandidate = null;
@@ -184,8 +185,8 @@ internal sealed partial class Companion
         var (destination, panelScreen) = AuroraDisplays.Resolve(screens, choice, current);
         if (current is null)
             throw new InvalidOperationException("Não foi possível identificar o monitor do jogo.");
-        // If the selected screen disappeared before launch, keep the real game
-        // where it is and wait for the player to choose a new pair.
+        // Se a tela preferida sumiu antes da abertura, mantenha a partida na tela atual.
+        // Preserve o identificador salvo para a próxima tentativa de conexão.
         integrated?.Hide();
         if (!dual && !expanded && integrated is not null && windowedStyle != 0 && !Native.IsFullscreenRect(integratedGame))
             RestoreWindowed();
@@ -221,6 +222,7 @@ internal sealed partial class Companion
             movedGame = true;
             await Task.Delay(100);
         }
+        // A entrega do F11 não comprova a mudança. Confirme também o foco e o monitor de destino.
         if (!Native.SendF11(integratedGame) || !await WaitWindowMode(true) ||
             Native.GetForegroundWindow() != integratedGame || !Native.TryGetMonitorBounds(integratedGame, out var monitor) || !monitor.Equals(destination.Bounds))
             throw new InvalidOperationException("O jogo não confirmou a tela cheia no monitor escolhido. Confira a exibição no launcher.");
@@ -254,6 +256,8 @@ internal sealed partial class Companion
     {
         if (!dual || integrated == null) return;
         nextDisplayCheck = now + 900;
+        // Após a conexão, aguarde uma segunda leitura da mesma geometria. No primeiro encaixe
+        // a seleção foi resolvida imediatamente antes da chamada e o painel pode abrir direto.
         if (screen == null || !initial && screen != panelCandidate)
         {
             integrated.Hide();
@@ -273,6 +277,7 @@ internal sealed partial class Companion
             if (!Fit()) { integrated.Hide(); return; }
             if (reveal) integrated.Show();
             integrated.UpdateLayout();
+            // O WPF pode recalcular o tamanho ao exibir a janela em uma tela com outro DPI.
             if (!Native.GetWindowRect(integrated.Handle, out actual) || !actual.Equals(r))
             {
                 if (!Fit() || !Native.GetWindowRect(integrated.Handle, out actual) || !actual.Equals(r))

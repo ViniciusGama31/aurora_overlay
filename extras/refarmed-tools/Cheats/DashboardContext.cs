@@ -4,17 +4,39 @@ namespace Refarmed.Tools.Cheats;
 internal sealed class DashboardContext
 {
     /// <summary>Áreas relevantes para escolher uma ferramenta de consulta sem intervir na partida.</summary>
-    internal enum Place { Home, Field, Coop, Barn, Village, Waterfall, Winter, Other }
+    internal enum Place
+    {
+        /// <summary>Interior da casa, com acesso rápido à Jornada.</summary>
+        Home,
+        /// <summary>Área externa da fazenda, com acesso ao mapa do terreno.</summary>
+        Field,
+        /// <summary>Galinheiro associado aos cuidados das aves.</summary>
+        Coop,
+        /// <summary>Celeiro associado aos cuidados do rebanho.</summary>
+        Barn,
+        /// <summary>Regiões onde o painel sugere o acompanhamento de moradores.</summary>
+        Village,
+        /// <summary>Andar reconhecido da mina da cachoeira.</summary>
+        Waterfall,
+        /// <summary>Andar reconhecido da mina de inverno.</summary>
+        Winter,
+        /// <summary>Área sem uma das recomendações específicas anteriores.</summary>
+        Other
+    }
 
     /// <summary>Abertura automática ou sugestão de navegação que o usuário pode aceitar.</summary>
     internal readonly record struct Decision(string? OpenTab, string Suggestion);
     private static readonly Decision NoChange = new(null, "");
 
+    // A identidade muda ao restaurar um estado mesmo quando o processo continua o mesmo.
     private (int Process, long Restores)? session;
+    // Duas amostras de quadros diferentes promovem o candidato a local confirmado.
     private Place? candidate, current;
     private ulong candidateFrame;
     private bool manualDuringTransition;
+    // Aba aberta pelo Aurora, destino ao sair da área e sugestão ainda não aceita.
     private string? autoTab, returnTab, offered;
+    /// <summary>Indica que a Jornada deve abrir a rotina de cuidados em um dos abrigos.</summary>
     internal bool AnimalCare => current is Place.Coop or Place.Barn;
 
     /// <summary>Encerra o acompanhamento da área e descarta ofertas vinculadas à sessão anterior.</summary>
@@ -26,7 +48,7 @@ internal sealed class DashboardContext
         manualDuringTransition = false;
     }
 
-    // Os cliques e atalhos explícitos vencem inclusive entre as duas leituras de uma transição.
+    /// <summary>Cancela a navegação automática da visita, inclusive entre as duas leituras de uma transição.</summary>
     internal void Manual()
     {
         autoTab = returnTab = offered = null;
@@ -76,6 +98,7 @@ internal sealed class DashboardContext
     // GameSessionJourney e VillagerLocations.Assigned usam o mesmo par mapa/área.
     // runtime/edgefill.c e runtime/sprites.c diferenciam galinheiro (4) e celeiro (5).
     // Os dois mapas de mina compartilham a aba, mas cada um inicia uma visita própria.
+    /// <summary>Lê o mapa nos 16 bits inferiores e a área nos superiores. Pares desconhecidos retornam nulo.</summary>
     internal static Place? Identify(uint location, int? floor)
     {
         uint map = location & 0xffff, area = location >> 16;
@@ -96,9 +119,9 @@ internal sealed class DashboardContext
         };
     }
 
+    /// <summary>Interrompe a confirmação em curso e preserva a aba e a visita já confirmadas.</summary>
     private Decision Missing()
     {
-        // A pausa, uma leitura incompleta ou um andar em transição não encerram a visita.
         candidate = null;
         return NoChange;
     }
@@ -117,6 +140,7 @@ internal sealed class DashboardContext
             candidateFrame = frame;
             return NoChange;
         }
+        // O temporizador do Aurora pode observar o mesmo quadro mais de uma vez.
         if (candidateFrame == frame)
             return NoChange;
 
@@ -154,6 +178,7 @@ internal sealed class DashboardContext
         // Restaura somente o que o próprio Aurora abriu e que o jogador não substituiu.
         string? restore = autoTab == activeTab ? returnTab : null;
         autoTab = returnTab = null;
+        // Se o usuário estiver editando algo, ofereça apenas um atalho e preserve a aba atual.
         if (busy)
         {
             if (desired is null || desired == activeTab)

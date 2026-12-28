@@ -18,8 +18,11 @@ internal sealed record GiftPlan(string Person, JourneyGift Gift, string From, st
 /// </summary>
 internal sealed record StockEstimate(int Item,int Count,int Reserve,int Gifts,int Price)
 {
+    /// <summary>Unidades livres para venda após descontar as reservas e os presentes já alocados.</summary>
     internal int Surplus=>Math.Max(0, Count - Reserve - Gifts);
+    /// <summary>Unidades ainda necessárias para completar a reserva de ingredientes.</summary>
     internal int Missing=>Math.Max(0, Reserve-Count);
+    /// <summary>Receita projetada em G. O cálculo usa 64 bits antes da multiplicação.</summary>
     internal long Proceeds=>(long)Price*Surplus;
 }
 /// <summary>Tarefas e entregas calculadas com base na mesma amostra da partida.</summary>
@@ -60,6 +63,7 @@ internal static class JourneyPlanner
     internal static bool Satisfied(RouteGoal g,JourneySnapshot? s)
     {
         if (s is null || g.Condition is not string condition) return false;
+        // O roteiro aceita uma chave de evidência, item:ID ou a comparação de uma métrica com um mínimo.
         var parts=condition.Split(">=");
         if (parts.Length==1)
         {
@@ -72,6 +76,7 @@ internal static class JourneyPlanner
         int? amount=parts[0] switch
         {
             "money"=>s.Money, "berries"=>s.Berries, "recipes"=>s.Recipes,
+            // O roteiro mede melhorias da mochila. A amostra informa a quantidade de espaços.
             "bag"=>s.Capacity switch {8=>2,4=>1,2=>0,_=>-1},
             "mystic"=>s.MysticBerry==true ? 1 : 0,
             _=>s.Values.GetValueOrDefault(parts[0],-1)
@@ -87,7 +92,11 @@ internal static class JourneyPlanner
     internal static bool Occurs(JourneyEvent e,int year,int season,int day) =>
         (e.Id!="festival-0-01" || year>1) && (e.Year<0 || e.Year==year) && (e.Season<0 || e.Season==season) &&
         (e.Day<=0 || day>=e.Day && day<=Math.Max(e.Day,e.EndDay));
+    /// <summary>Considera noivado e casamento confirmados ao decidir se ainda cabe sugerir um
+    /// pedido.</summary>
     internal static bool Committed(JourneySnapshot s) => s.Married==true || s.Engaged==true;
+    /// <summary>Sinaliza as cenas de pretendentes que exigem revisão após compromisso próprio ou
+    /// casamento rival.</summary>
     internal static bool ReviewEvent(JourneyEvent e,JourneySnapshot s) =>
         Candidates.Contains(e.Person) && (Committed(s) || s.Facts.GetValueOrDefault("rivalMarried:"+e.Person));
     /// <summary>
@@ -106,6 +115,7 @@ internal static class JourneyPlanner
         return "Você decide com quem casar. Confira o coração atual, a casa ampliada, os eventos e a pena azul.";
     }
 
+    /// <summary>Identifica o limite de afeição usado pelo port ao devolver presentes sem ganho.</summary>
     internal static bool GiftAtCap(string name,JourneySnapshot s) => s.Options.GiftBack &&
         s.Affection.GetValueOrDefault(name,-1)>=(Candidates.Contains(name) ? 65535 : 255);
 
@@ -138,6 +148,7 @@ internal static class JourneyPlanner
     internal static IEnumerable<StockEstimate> Estimate(JourneySnapshot s, JourneyHistory history, DailyPlan plan)
     {
         var gifts=plan.Gifts.Where(g=>g.From is "Com você" or "Armazenado").CountBy(g=>g.Gift.Id).ToDictionary();
+        // Inclua também ingredientes sem estoque para que a interface possa indicar o que falta.
         foreach(int id in s.Bag.Keys.Union(s.Storage.Keys).Union(history.IngredientReservations.Keys))
             yield return new(id,s.Bag.GetValueOrDefault(id)+s.Storage.GetValueOrDefault(id),
                 history.IngredientReservations.GetValueOrDefault(id),gifts.GetValueOrDefault(id),
@@ -153,6 +164,7 @@ internal static class JourneyPlanner
     {
         var bag=new Dictionary<int,int>(s.Bag);
         var storage=new Dictionary<int,int>(s.Storage);
+        // Reserva-se primeiro o que já está guardado, deixando itens da mochila disponíveis para visitas.
         if(reserved!=null)
             foreach(var (id,count) in reserved)
             {
@@ -164,7 +176,9 @@ internal static class JourneyPlanner
         foreach (var name in names.Distinct())
         {
             if(GiftAtCap(name,s) || s.Facts.GetValueOrDefault("gifted:"+name)) continue;
+            // A sugestão exclui o ovo do evento de Popuri (0x125) e só aceita reações positivas.
             var options=Gifts(name).Where(g=>g.Id>0 && g.Id!=0x125 && g.Reaction is 0 or 1).OrderBy(g=>g.Reaction).ThenBy(g=>g.Id).ToList();
+            // Prefira entregar o que já está na mochila, mesmo que haja outro presente melhor no depósito.
             var gift=options.FirstOrDefault(x=>bag.GetValueOrDefault(x.Id)>0);
             string from;
             if (gift!=null) { bag[gift.Id]--; from="Com você"; }
@@ -181,6 +195,7 @@ internal static class JourneyPlanner
         return plan;
     }
 
+    /// <summary>Reconhece metas de compra que dependem da abertura do supermercado.</summary>
     static bool Market(RouteGoal g) => g.Condition?.StartsWith("bag>=")==true ||
         g.Condition is "basket" or "basket>=1" || g.Title.Contains("supermercado",StringComparison.OrdinalIgnoreCase);
     /// <summary>
@@ -232,6 +247,7 @@ internal static class JourneyPlanner
         foreach (var p in h.Personal.Where(p=>p.Repeat ? p.Date<=h.Date : p.Date==h.Date))
             tasks.Add(new(Key(p.Id),p.Label,p.Repeat ? "Objetivo pessoal diário" : "Objetivo pessoal de hoje",22,Routine:p.Repeat));
 
+        // As etapas mantêm o ID do roteiro, mesmo quando reagendadas. A confirmação vale para a meta inteira.
         var today=JourneyReschedule.Today(h,s);
         bool festival=Events.Any(e=>e.Id.StartsWith("festival-") && Occurs(e,s.Year,s.Season,s.Day));
         foreach(var g in today)
@@ -250,6 +266,7 @@ internal static class JourneyPlanner
         }
         if (!Committed(s) && !today.Any(Proposal))
             tasks.Add(new(Key("marriage"),"Antes de assumir um compromisso",Marriage(h,s),70,Later:true));
+        // Uma oportunidade prevista no calendário ainda depende das condições descritas na ficha.
         foreach(var e in Events.Where(e=>e.Scheduled && Occurs(e,s.Year,s.Season,s.Day) && !ReviewEvent(e,s)))
         {
             var end=e.EndMinute;
@@ -261,8 +278,8 @@ internal static class JourneyPlanner
             Rotation=(i+roster.Length-(h.Date*6%roster.Length))%roster.Length,
             Where=places.GetValueOrDefault(p.Name)})
             .OrderByDescending(x=>x.Birthday).ThenBy(x=>x.Rotation).ToList();
-        // Six rotating slots cover the roster in a week. Keep unavailable visits
-        // visible with a reason and offer nearby public alternatives.
+        // A rotação avança seis nomes por dia, sem deixar aniversariantes de fora. Mantenha as visitas
+        // indisponíveis com o motivo e complete as vagas com pessoas em locais públicos.
         var selected=queue.Where(v=>v.Rotation<6 || v.Birthday).ToList();
         int budget=Math.Max(0,6-selected.Count(v=>v.Where?.Access==VillagerAccess.Public));
         var visits=selected.Concat(queue.Where(v=>!selected.Contains(v) && v.Where?.Access==VillagerAccess.Public)
@@ -291,10 +308,13 @@ internal static class JourneyPlanner
         if (s.FarmScore!=100)
             Chore("season",new[]{"Planejar sementes e rega","Reservar colheitas para receitas","Preparar forragem para o inverno","Revisar ferramentas e explorar a mina do lago"}[s.Season],
                 "Sugestão do Aurora para a estação. Confira as metas de progresso.",60);
+        // Priorize tarefas acionáveis e pendentes. Um prazo que vence na próxima hora recebe prioridade 1,
+        // logo depois do alerta de descanso, que tem prioridade 0.
         return new(tasks.OrderBy(t=>t.Later).ThenBy(t=>h.IsDone(t.Key) || t.Automatic).ThenBy(t=>t.End>=0 && Clock(t.End)-Clock(s.Minute)<=60 ? 1 : t.Priority)
             .ThenBy(t=>t.End<0 ? int.MaxValue : t.End).ToList(),gifts);
     }
     /// <summary>Ordena o período da madrugada após a noite do mesmo dia agrícola.</summary>
     internal static int Clock(int minute) => minute is >=0 and <360 ? minute+1440 : minute;
+    /// <summary>Isola o pedido de casamento do roteiro Mestre para submetê-lo à decisão do jogador.</summary>
     internal static bool Proposal(RouteGoal g) => g.Id=="master-508b";
 }

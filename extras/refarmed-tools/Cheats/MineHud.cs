@@ -11,9 +11,11 @@ internal sealed class MineHud : Window
 {
     private readonly TextBlock title = new() { FontSize = 15, FontWeight = FontWeights.SemiBold };
     private readonly TextBlock status = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap };
+    // O texto pode mudar sem que a janela se mova. As duas comparações são independentes.
     private (int X, int Y, int Width, int Height)? bounds;
     private (int Floor, bool Winter, MineSettings? Settings, bool Exact, bool Stopping, string Shortcut)? contents;
 
+    /// <summary>Configura o indicador sem foco e aplica as cores do sistema quando há alto contraste.</summary>
     internal MineHud()
     {
         Title = "HUD da mina";
@@ -42,6 +44,8 @@ internal sealed class MineHud : Window
             BorderBrush = high ? SystemColors.WindowTextBrush : DesktopUi.Brush("#A0B591"),
             BorderThickness = new Thickness(1)
         };
+        // O identificador nativo só existe após SourceInitialized. A transparência do WPF
+        // sozinha não garante que o clique chegue à janela da partida.
         SourceInitialized += (_, _) => Native.MakePassiveOverlay(new WindowInteropHelper(this).Handle);
     }
 
@@ -59,6 +63,8 @@ internal sealed class MineHud : Window
         {
             Left = origin.X, Top = origin.Y, Right = origin.X + client.Right, Bottom = origin.Y + client.Bottom
         };
+        // Posicione o HUD na interseção entre a área cliente e o monitor. Converta as margens
+        // para pixels físicos antes de compará-las com os retângulos devolvidos pelo Windows.
         uint dpi = Native.GetDpiForWindow(game);
         double scale = (dpi == 0 ? 96 : dpi) / 96.0;
         int margin = (int)Math.Round(12 * scale);
@@ -66,6 +72,7 @@ internal sealed class MineHud : Window
         int y = Math.Max(origin.Y, monitor.Top) + margin;
         int width = Math.Min((int)Math.Round(270 * scale), Math.Min(origin.X + client.Right, monitor.Right) - x - margin);
         int height = (int)Math.Round((winter || exact ? 82 : 66) * scale);
+        // Se o espaço visível for pequeno, esconda a leitura para não deixar uma legenda cortada.
         if (width < 176 * scale || y + height > Math.Min(origin.Y + client.Bottom, monitor.Bottom))
         {
             Hide();
@@ -85,6 +92,7 @@ internal sealed class MineHud : Window
         if (bounds == next && IsVisible)
             return;
         nint handle = new WindowInteropHelper(this).EnsureHandle();
+        // O valor 0x0010 (SWP_NOACTIVATE) preserva o foco do jogo ao mover o HUD.
         if (!Native.SetWindowPos(handle, -1, x, y, width, height, 0x0010))
         {
             Hide();

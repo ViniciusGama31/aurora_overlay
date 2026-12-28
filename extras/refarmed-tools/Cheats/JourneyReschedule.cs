@@ -11,6 +11,8 @@ internal sealed class RouteSchedule(JourneyHistory history)
 {
     private readonly Dictionary<int,List<RouteGoal>> extra = [];
     private readonly HashSet<string> shifted = [];
+    /// <summary>Fila para revisão na interface. Uma data nula mantém a explicação sem reservar outro
+    /// dia.</summary>
     internal List<RescheduledGoal> Pending { get; } = [];
     /// <summary>
     /// Retira a previsão da data original e só cria outra ocorrência quando há uma data substituta viável.
@@ -20,6 +22,8 @@ internal sealed class RouteSchedule(JourneyHistory history)
         shifted.Add(goal.Id);
         if(date is int target) Add(target,goal);
     }
+    /// <summary>Inclui uma ocorrência adicional na agenda sem tocar na definição original do
+    /// roteiro.</summary>
     internal void Add(int date, RouteGoal goal)
     {
         if (!extra.TryGetValue(date,out var day)) extra[date]=day=[];
@@ -30,6 +34,7 @@ internal sealed class RouteSchedule(JourneyHistory history)
     internal IReadOnlyList<RouteGoal> ForDay(int date)
     {
         if (date<0) return [];
+        // O índice absoluto começa em zero. Ano e dia do mês começam em um, a estação em zero.
         var goals=JourneyRoutes.ForDay(history.Route,date/120+1,date/30%4,date%30+1)
             .Where(g=>!shifted.Contains(g.Id) && !history.Skipped.Contains(g.Id) &&
                 (date<=history.Date || !history.IsDone(g.Id))).ToList();
@@ -44,9 +49,13 @@ internal sealed class RouteSchedule(JourneyHistory history)
 /// </summary>
 internal static class JourneyReschedule
 {
+    /// <summary>Primeiro dia em que uma observação da partida pode confirmar a meta.</summary>
     static int Start(RouteGoal g) => DayIndex(g.Year,g.Season,g.StartDay);
+    /// <summary>Último dia do prazo original, inclusive, na escala absoluta do histórico.</summary>
     static int End(RouteGoal g) => DayIndex(g.Year,g.Season,g.EndDay);
+    /// <summary>A etapa só entra em atraso no dia seguinte ao fim da sua janela original.</summary>
     internal static bool Delayed(int date,RouteGoal g) => End(g)<date;
+    /// <summary>Compara o prazo com o dia efetivamente acompanhado na partida.</summary>
     internal static bool Delayed(JourneyHistory h,RouteGoal g) => Delayed(h.Date,g);
 
     /// <summary>
@@ -62,11 +71,14 @@ internal static class JourneyReschedule
 
     /// <summary>Reconhece a meta de obter a vara inicial nos quatro roteiros do assistente.</summary>
     static bool FirstRod(RouteGoal g) => g.Id is "normal-669" or "expert-96f" or "master-108d" or "ultimate-240a";
+    /// <summary>A vara aprimorada também comprova a obtenção da primeira vara, mesmo após sua
+    /// troca.</summary>
     static bool Met(RouteGoal g,JourneySnapshot s) => FirstRod(g)
         ? s.Values.GetValueOrDefault("tool-id:56")>0 || s.Values.GetValueOrDefault("tool-id:57")>0
         : Satisfied(g,s);
 
-    // Nunca confundir saldos posteriores com a reserva pedida para uma data específica.
+    /// <summary>Identifica metas verificáveis fora do prazo. Saldos posteriores de dinheiro e madeira
+    /// não comprovam uma reserva pedida para uma data específica.</summary>
     static bool Milestone(RouteGoal g) => FirstRod(g) || g.Condition is string c &&
         !c.StartsWith("money>=") && !c.StartsWith("lumber>=");
 
@@ -88,6 +100,7 @@ internal static class JourneyReschedule
         bool changed=false;
         foreach (var g in JourneyRoutes.All(h.Route))
         {
+            // A coleção vem ordenada por data inicial. As etapas futuras ainda não contam como concluídas.
             if (Start(g)>h.Date) break;
             if (g.Condition==null && !FirstRod(g) || h.Done.ContainsKey(g.Id) || !Automatic(h,g,s)) continue;
             h.Done[g.Id]=new(h.Date,s.Minute,g.Spoiler ? "Etapa especial do roteiro" : g.Title);
@@ -97,6 +110,8 @@ internal static class JourneyReschedule
         return changed;
     }
 
+    /// <summary>Retorna o roteiro adaptado de hoje, incluindo retomadas e previsões agrícolas já
+    /// deslocadas.</summary>
     internal static IReadOnlyList<RouteGoal> Today(JourneyHistory h,JourneySnapshot s) =>
         Schedule(h,s).ForDay(h.Date);
 
@@ -105,7 +120,31 @@ internal static class JourneyReschedule
     // https://harvestmoonbtn.com.br/guia-de-producao
     // https://harvestmoonbtn.com.br/encontrando-as-power-berries
     /// <summary>Locais que impõem restrições próprias de horário ou disponibilidade.</summary>
-    private enum Place { Any, Ranch, Poultry, Smith, Market, Gotz, Pier, Lake, Greenhouse, TV, Won }
+    private enum Place
+    {
+        /// <summary>Sem destino obrigatório para reagendar a tarefa.</summary>
+        Any,
+        /// <summary>Rancho para a obtenção do cavalo ou compra de animais.</summary>
+        Ranch,
+        /// <summary>Avicultura para aquisição de aves.</summary>
+        Poultry,
+        /// <summary>Ferraria para ferramentas e melhorias.</summary>
+        Smith,
+        /// <summary>Supermercado para mochila, cesta e outras compras.</summary>
+        Market,
+        /// <summary>Carpintaria para construções da fazenda.</summary>
+        Gotz,
+        /// <summary>Píer para a primeira vara de pesca.</summary>
+        Pier,
+        /// <summary>Lago para a oportunidade da fruta mística.</summary>
+        Lake,
+        /// <summary>Estufa associada às metas de cultivo protegido.</summary>
+        Greenhouse,
+        /// <summary>Programação da televisão para tarefas vinculadas à exibição.</summary>
+        TV,
+        /// <summary>Comerciante itinerante com ofertas sujeitas ao calendário.</summary>
+        Won
+    }
     /// <summary>Restrições de calendário e clima que limitam as datas candidatas de uma retomada.</summary>
     private sealed record Rule(Place Where = Place.Any, int? Season = null, int LastDay = 30,
         int? Year = null, bool Dry = false);
@@ -218,6 +257,7 @@ internal static class JourneyReschedule
         _ => null
     };
 
+    // Resolva os pares uma vez por roteiro. Os dois IDs de cada par precisam existir na mesma rota.
     private static readonly Dictionary<string,(RouteGoal Harvest, RouteGoal Plant)[]> Batches =
         JourneyRoutes.Names.ToDictionary(route=>route,route=>
         {
@@ -235,6 +275,7 @@ internal static class JourneyReschedule
             if (h.Skipped.Contains(harvest.Id) || h.Done.ContainsKey(harvest.Id) || !h.IsDone(plant.Id)) continue;
             int planted=h.Done[plant.Id].Date;
             int delay=planted-Start(plant);
+            // Cada bloco de 30 dias representa uma estação específica, incluindo o ano em que ela ocorre.
             if(delay<=0 || planted/30!=Start(plant)/30) continue;
             int estimate=Start(harvest)+delay;
             if(estimate<h.Date) continue;
@@ -294,11 +335,13 @@ internal static class JourneyReschedule
             int busy=original.Count(g=>!g.Id.StartsWith("routine-") && !h.IsDone(g.Id) && !h.Skipped.Contains(g.Id));
             return (busy>=3 ? 1 : 2)-count;
         }
+        // Agende primeiro metas com ano fixo, depois as sazonais. O prazo anterior desempata cada grupo.
         foreach (var (g,rule) in queue.OrderBy(x=>x.Rule.Year==null).ThenBy(x=>x.Rule.Season==null).ThenBy(x=>End(x.Goal)))
         {
             var (opens,closes)=Hours(rule.Where);
             var task=g with { StartMinute=opens??g.StartMinute,EndMinute=closes??g.EndMinute };
             int? planned=null;
+            // Procure até um ano à frente, sem ultrapassar o último dia do ano 99.
             for (int d=h.Date; d<=h.Date+120 && d<11880; d++)
             {
                 int year=d/120+1,season=d/30%4,day=d%30+1;
@@ -307,10 +350,12 @@ internal static class JourneyReschedule
                 int weekday=s?.Weekday is >=0 and <=6 ? (s.Weekday+delta)%7 : -1;
                 if (Closed(rule.Where,weekday) || reserved.Contains((rule.Where,d))) continue;
                 if (delta==0 && task.EndMinute is int end && Clock(h.Minute)>=Clock(end)) continue;
+                // Só hoje e amanhã podem ter clima conhecido. Datas posteriores permanecem provisórias.
                 int weather=delta switch { 0=>s?.Weather??-1, 1=>s?.Tomorrow??-1, _=>-1 };
                 if (weather is 3 or 4 || rule.Dry && weather is 1 or 2) continue;
                 if (Capacity(d)<=0 || Festivals.Any(e=>Occurs(e,year,season,day))) continue;
                 load[d]=load.GetValueOrDefault(d)+1;
+                // Evite sugerir duas encomendas na mesma oficina ou duas ofertas de TV na mesma data.
                 if (rule.Where is Place.Smith or Place.Gotz or Place.TV) reserved.Add((rule.Where,d));
                 result.Add(d,task);
                 planned=d;
@@ -327,6 +372,7 @@ internal static class JourneyReschedule
         AdjustHarvests(h,result);
         result.Pending.Sort((a,b)=>
         {
+            // Pendências sem data ficam no fim. A chave de roteiro mantém estável a ordem em datas iguais.
             int order=(a.Date??int.MaxValue).CompareTo(b.Date??int.MaxValue);
             return order!=0 ? order : StringComparer.Ordinal.Compare(a.Goal.Id,b.Goal.Id);
         });

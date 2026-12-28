@@ -10,17 +10,24 @@ internal sealed class MineExactSession(MineExactConnection connection, bool allo
 {
     private const int CollectedFlags = 0x6C844, PendingItemFlags = 0x6C87C;
     private const uint WaterfallBerry = 2, WinterBerry = 4, WinterSpecial = 1;
+    // Uma visita pode conter vários andares. O estágio muda ao gerar um terreno, mesmo se o
+    // número do andar se repetir. A revisão pendente identifica apenas o último pedido enviado.
     private uint visit;
     private uint attemptedStage;
     private uint pending;
     private bool stopping;
     private uint failedStage;
 
+    /// <summary>Identifica a instância que pode receber as propostas desta visita.</summary>
     internal int ProcessId => connection.ProcessId;
+    /// <summary>O mesmo canal atende às edições ao vivo em cenas sem relação com mineração.</summary>
     internal bool LiveReady => allowCommands && connection.LiveReady;
+    /// <summary>Indica se o executor ainda precisa confirmar o lote anterior.</summary>
     internal bool LiveBusy => connection.LiveBusy;
+    /// <summary>Verifica a disponibilidade da sessão antes de publicar uma edição geral.</summary>
     internal uint SendLive(LiveBatch batch) => LiveReady ? connection.SendLive(batch)
         : throw new InvalidOperationException("Comandos sem pausa indisponíveis nesta sessão.");
+    /// <summary>Consulta somente a revisão solicitada. Nulo indica ausência de confirmação correspondente.</summary>
     internal uint? LiveResult(uint revision) => connection.LiveResult(revision);
     /// <summary>
     /// Bloqueia mudanças na distribuição de inverno enquanto a grade correspondente está em uso ou em
@@ -82,6 +89,8 @@ internal sealed class MineExactSession(MineExactConnection connection, bool allo
     internal void Disable()
     {
         var state = connection.Read();
+        // Cancele a renovação local antes de aguardar a resposta do jogo. Caso contrário, uma
+        // troca rápida de andar poderia iniciar outra grade durante o desligamento.
         visit = 0;
         failedStage = 0;
         if (state is not null && (pending != 0 || state.State == MineLayerState.Exact))
@@ -98,6 +107,8 @@ internal sealed class MineExactSession(MineExactConnection connection, bool allo
     {
         if (!allowExact || game.ProcessId != ProcessId || connection.Read() is not { } state)
             return;
+        // O envio só indica que a mensagem foi publicada. A confirmação da mesma revisão informa
+        // se a camada aceitou a proposta para o terreno que ainda estava carregado.
         if (pending != 0 && state.Command == pending)
         {
             if (!stopping && state.State != MineLayerState.Exact)
@@ -112,6 +123,7 @@ internal sealed class MineExactSession(MineExactConnection connection, bool allo
 
         if (state.Visit != visit || state.State == MineLayerState.Unavailable)
             visit = 0;
+        // Um novo sorteio automático exige uma visita já autorizada e um estágio ainda não tentado.
         if (visit != 0 && pending == 0 && state.State == MineLayerState.Ready &&
             state.Stage != attemptedStage && !game.F7Open && game.MineExactFloor() == state.Floor)
             _ = TryApply(game, state);
@@ -125,6 +137,7 @@ internal sealed class MineExactSession(MineExactConnection connection, bool allo
             ? (layout, IsStopping(state)) : (null, false);
     }
 
+    /// <summary>Inclui o intervalo entre o pedido de parada e a confirmação recebida da camada.</summary>
     private bool IsStopping(MineLayerStatus state) => state.State == MineLayerState.Stopping ||
         stopping && pending != 0;
 
@@ -154,11 +167,13 @@ internal sealed class MineExactSession(MineExactConnection connection, bool allo
         if (layout is null)
             return false;
 
+        // Guarde a revisão da proposta. O minimapa usa apenas a grade devolvida pela camada.
         pending = connection.Send(MineLayerCommand.Apply, state.Stage, layout);
         attemptedStage = state.Stage;
         return true;
     }
 
+    /// <summary>Solicita a parada antes de liberar o canal, inclusive se a conexão falhar durante a saída.</summary>
     public void Dispose()
     {
         try { Disable(); }

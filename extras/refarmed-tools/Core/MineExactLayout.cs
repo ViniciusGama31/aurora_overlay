@@ -4,15 +4,26 @@ namespace Refarmed.Tools;
 /// distinguem escada e terreno intocado.</summary>
 public enum MineExactCell : byte
 {
+    /// <summary>Ausência de prêmio em uma célula sorteada.</summary>
     Empty = 0,
+    /// <summary>Dinheiro na cachoeira ou pedra no inverno.</summary>
     Money = 1,
+    /// <summary>Pedra na cachoeira ou dinheiro no inverno.</summary>
     JunkOre = 2,
+    /// <summary>Cobre na cachoeira ou mystrile no inverno.</summary>
     Copper = 3,
+    /// <summary>Prata na cachoeira ou oricalco no inverno.</summary>
     Silver = 4,
+    /// <summary>Ouro na cachoeira ou adamantita no inverno.</summary>
     Gold = 5,
+    /// <summary>Mystrile na cachoeira ou Power Berry no inverno.</summary>
     Mystrile = 6,
+    /// <summary>Power Berry na cachoeira ou achado especial no inverno.</summary>
     PowerBerry = 7,
+    /// <summary>Posição exclusiva da descida. O último andar não tem essa célula.</summary>
     Downstairs = 254,
+    /// <summary>Posição sem intervenção da grade, inclusive as bordas e a escada de
+    /// entrada.</summary>
     Unchanged = 255
 }
 
@@ -20,9 +31,13 @@ public enum MineExactCell : byte
 /// altere o achado.</summary>
 public sealed class MineExactLayout
 {
+    /// <summary>Quantidade de pesos por andar. Os códigos de escada e terreno preservado ficam
+    /// fora do sorteio.</summary>
     public const int LootSlotCount = 8;
     private readonly MineExactCell[] tiles;
 
+    /// <summary>Associa uma grade já validada ao andar e à mina. Os métodos de criação fornecem um
+    /// vetor próprio para evitar mudanças posteriores.</summary>
     private MineExactLayout(int floor, MineExactCell[] tiles, bool winter)
     {
         Floor = floor;
@@ -30,8 +45,13 @@ public sealed class MineExactLayout
         Winter = winter;
     }
 
+    /// <summary>Andar de 1 a 10 desta grade, sem o deslocamento de índice usado no estado da
+    /// mina.</summary>
     public int Floor { get; }
+    /// <summary>Seleciona a tabela de interpretação dos prêmios da mina de inverno.</summary>
     public bool Winter { get; }
+    /// <summary>Códigos em ordem de linha, na mesma indexação de <see
+    /// cref="MineMapSnapshot"/>.</summary>
     public ReadOnlySpan<MineExactCell> Tiles => tiles;
 
     /// <summary>Reconstrói somente uma grade confirmada pela sessão e compatível com os limites de escadas e
@@ -42,6 +62,8 @@ public sealed class MineExactLayout
             return null;
 
         var result = new MineExactCell[MineMap.CellCount];
+        // Verifique a grade recebida independentemente da geração local. Uma inconsistência invalida
+        // o andar inteiro.
         int stairs = 0, berries = 0, specials = 0;
         for (int index = 0; index < result.Length; index++)
         {
@@ -105,6 +127,8 @@ public sealed class MineExactLayout
                     return null;
         }
 
+        // O padrão conserva a célula original. Apenas as posições escaváveis entram no sorteio de
+        // escada e itens.
         var result = new MineExactCell[MineMap.CellCount];
         Array.Fill(result, MineExactCell.Unchanged);
         uint state = seed ^ (uint)floor.Floor;
@@ -146,6 +170,8 @@ public sealed class MineExactLayout
         return new(floor.Floor, result, winter);
     }
 
+    /// <summary>Identifica a borda externa da grade, que deve conservar <see
+    /// cref="MineExactCell.Unchanged"/> tanto na geração quanto na leitura da sessão.</summary>
     private static bool IsEdge(int cell) =>
         cell % MineMap.Size is 0 or MineMap.Size - 1 || cell / MineMap.Size is 0 or MineMap.Size - 1;
 
@@ -165,7 +191,8 @@ public sealed class MineExactLayout
     /// ensaio.</summary>
     private static int Next(ref uint state, int range)
     {
-        // Use fixed-width arithmetic so a seed is reproducible across .NET versions.
+        // O estado avança com aritmética de 32 bits e transbordamento intencional.
+        // A metade alta do produto de 64 bits coloca o resultado no intervalo de zero a range exclusivo.
         unchecked
         {
             state += 0x9E3779B9u;

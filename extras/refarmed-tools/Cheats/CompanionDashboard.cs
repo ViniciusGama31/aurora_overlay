@@ -10,6 +10,7 @@ internal sealed partial class Companion
     private readonly Dictionary<GuideSection, string> guideQueries = [];
     private readonly Dictionary<GuideSection, GuideSection> guideSections = [];
     private readonly Dictionary<GuideSection, string> guideTitles = [];
+    // O mesmo campo pode aparecer em comandos diferentes. A chave combina o comando e o endereço.
     private readonly Dictionary<(string, int), uint> fieldDrafts = [];
     private readonly Dictionary<string, int> selectedFields = [];
     private long? draftRestore;
@@ -69,6 +70,8 @@ internal sealed partial class Companion
     private void UpdateDashboardContext()
     {
         if (!dual || integrated?.IsVisible != true || switching) return;
+        // Considere também o intervalo entre pressionar e soltar o mouse. Trocar a árvore visual
+        // nesse intervalo pode cancelar o clique ou direcioná-lo para outro controle.
         bool occupied = integrated.MapOpen || pendingLive != null || integratedEntry != null || dashboardManualSearch ||
             Mouse.Captured != null || Mouse.LeftButton == MouseButtonState.Pressed ||
             integratedTab is "Ajustes" or "Guia" or "Presentes" or "Cheats" ||
@@ -122,12 +125,14 @@ internal sealed partial class Companion
         {
             var next = plan.Next(history);
             int done = plan.Tasks.Count(t => t.Automatic || history.IsDone(t.Key));
+            // As tarefas de rotina dispensadas deixam de contar para o total exibido no dia.
             int count = plan.Tasks.Count(t => !t.Routine || history.IsDone(t.Key) || !history.Skipped.Contains(t.Key));
             var day = history.Date;
             integrated.DashboardJourney(next?.Title ?? (done == count ? "Tarefas concluídas" : "Conferir agenda e pendências"),
                 writeError.Length > 0 ? writeError : $"{history.Route} · {done}/{count} tarefas · {history.Peaks.Count}/5 recordes",
                 next == null ? null : () =>
                 {
+                    // O clique pode chegar depois de uma releitura. Confirme a mesma jornada, data e tarefa.
                     if (history == journal && history.Date == day && plan.Next(history)?.Key == next.Key)
                     {
                         ToggleDaily(history, next);
@@ -146,6 +151,7 @@ internal sealed partial class Companion
         {
             bool effect = entry.Effect != CheatEffect.None;
             bool active = effect && game?.Effects.HasFlag(entry.Effect) == true;
+            // O usuário precisa conseguir desligar um efeito ativo mesmo sem uma nova leitura válida.
             bool enabled = !effect || active || target is { F7Open: false, Recording: false } && profile?.CanTrackStateLoads == true;
             favorites.Add((entry.Name, active, enabled, () => RunIntegrated(() =>
             {

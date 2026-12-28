@@ -15,6 +15,8 @@ namespace Refarmed.Tools.Cheats;
 internal sealed partial class Companion
 {
     private JourneyStore journeyStore = new(Path.Combine(Desktop.DesktopUi.Storage,"journeys.sqlite3"));
+    // O histórico pertence à Jornada escolhida. A amostra e o plano ficam indisponíveis
+    // durante transições do jogo sem descartar as marcações persistidas.
     private JourneyHistory? journal;
     private JourneySnapshot? snapshot;
     private DailyPlan plan = new([],[]);
@@ -26,6 +28,8 @@ internal sealed partial class Companion
     private string comparisonRoute="Normal";
     private bool readingJourney, refreshingJourney;
     private (JourneySnapshot Preview, GiftPlan[] Items, long Restore)? batchPreview;
+    // Há no máximo uma gravação pendente. O marcador dirty também registra mudanças
+    // feitas enquanto o banco ainda recebe o conteúdo anterior.
     private Task<string>? saving;
     private bool dirty;
     private readonly Dictionary<string,double> journeyScroll=[];
@@ -33,7 +37,9 @@ internal sealed partial class Companion
     private long giftSentAt;
     private int lastPlanHash;
     private bool hasPlan;
+    /// <summary>Converte o índice de dia iniciado em zero em anos de quatro estações com trinta dias cada.</summary>
     private static string DateLabel(int d) => d<0 ? "Sem leitura" : $"{d%30+1} de {SeasonName(d/30%4)} · Ano {d/120+1}";
+    /// <summary>Formata os pontos da Jornada com os separadores usados na versão brasileira.</summary>
     private static string Score(int n) => n.ToString("N0",System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
 
     /// <summary>
@@ -50,6 +56,8 @@ internal sealed partial class Companion
         }
         if (journal==null || !dirty || saving!=null) return;
         dirty=false;
+        // Capture os dados na interface. A tarefa recebe uma string e não percorre coleções
+        // que o usuário ou uma leitura do jogo ainda podem modificar.
         string id=journal.Id, json=JsonSerializer.Serialize(journal);
         var store=journeyStore;
         saving=Task.Run(()=>
@@ -73,6 +81,7 @@ internal sealed partial class Companion
     {
         if (journal!=null && snapshot!=null) dirty=true;
         SaveHistory(true);
+        // Se a gravação falhou, mantenha a referência para permitir nova tentativa antes de trocar o histórico.
         if (writeError.Length==0) journal=null;
         else { status.Text=writeError; readingJourney=false; }
         snapshot=null;
@@ -126,6 +135,7 @@ internal sealed partial class Companion
             }
         }
         if (giftSentAt!=0 && pendingLive==null) giftSentAt=0;
+        // O prazo serve apenas para avisar o jogador. Reenviar o lote sem confirmação poderia duplicar presentes.
         if (giftSentAt!=0 && Environment.TickCount64-giftSentAt>5000)
         {
             integrated?.SetStatus("Sem confirmação. Confira a mochila. A rodada não será reenviada.");
@@ -159,6 +169,7 @@ internal sealed partial class Companion
                 journal.LastBuild=profile.Definition.BuildId;
                 dirty=true;
             }
+            // Mostre localizações do mesmo minuto da amostra usada pelo planejador.
             var places=new Dictionary<string,GameSession.VillagerReading>();
             if (readings!=null)
                 foreach (var p in VillagerOverlay.People)
@@ -182,6 +193,7 @@ internal sealed partial class Companion
             foreach(var v in s.Bag) hash.Add(v);
             foreach(var v in places) hash.Add(v);
             int fingerprint=hash.ToHashCode();
+            // A comparação vale dentro desta sessão. Uma restauração exige revisão mesmo com valores idênticos.
             if (!restored && hasPlan && fingerprint==lastPlanHash) return;
             lastPlanHash=fingerprint;
             hasPlan=true;
@@ -192,6 +204,8 @@ internal sealed partial class Companion
             snapshot=s;
             readingError="";
             bool newDay=journal.Date!=DayIndex(s.Year,s.Season,s.Day);
+            // Cada observador atualiza o histórico. A atribuição com OU lógico executa os três,
+            // mesmo que um anterior já tenha detectado mudanças.
             dirty|=journal.Observe(s,restored);
             dirty|=JourneyRoutine.Observe(journal,s,previous);
             dirty|=JourneyReschedule.Observe(journal,s);
@@ -202,6 +216,7 @@ internal sealed partial class Companion
                 {
                     agendaOffset=backlogPage=0;
                     journeyScroll.Clear();
+                    // A tarefa e a rodada de presentes dependem do dia em que o jogador abriu a página.
                     if(journeyView is "Tarefa" or "Confirmar") journeyView="Hoje";
                     if(integratedTab=="Jornada" && integrated!=null) integrated.PageOffset=0;
                 }
@@ -245,6 +260,8 @@ internal sealed partial class Companion
         }
         if (user) { dirty=true; writeError=""; }
         if (writeError.Length==0) SaveHistory();
+        // Listas com filtros e consultas permanecem abertas entre leituras. Uma edição explícita
+        // pode atualizar a página imediatamente para mostrar o resultado ao usuário.
         if (integratedTab=="Jornada" && (user || journeyView is not ("Pessoas" or "Metas" or "Roteiro" or "Eventos" or "Jornadas" or "Itens")))
             DrawJourney(true);
     }
@@ -292,7 +309,9 @@ internal sealed partial class Companion
         body.Children.Add(b);
         return b;
     }
+    /// <summary>Acrescenta uma explicação sem ação ao painel da Jornada.</summary>
     private static void Note(Panel body,string text,double size=14) => body.Children.Add(Label(text,size));
+    /// <summary>Agrupa botões relacionados em colunas uniformes que se ajustam à largura do painel.</summary>
     private static UniformGrid Row(Panel body,int columns)
     {
         var grid=new UniformGrid { Columns=columns };
@@ -311,6 +330,8 @@ internal sealed partial class Companion
     /// </summary>
     private void DrawJourney(bool retain=false)
     {
+        // Inicializar um controle pode disparar um evento de seleção. Evite reconstruir
+        // a página durante sua própria montagem e solte a trava no bloco finally.
         if (integrated==null || refreshingJourney) return;
         refreshingJourney=true;
         try
@@ -402,6 +423,7 @@ internal sealed partial class Companion
         if(h.SkippedDays>0) Note(body,h.SkippedDays==1 ? "Um dia sem leitura. Veja o roteiro em Atrasos." :
             $"{h.SkippedDays} dias sem leitura. Veja o roteiro em Atrasos.",13);
         if (snapshot.ToWater==null) Note(body,"Volte ao campo para conferir a rega e a colheita.",13);
+        // As ações dispensadas continuam acessíveis em Rotina para que o usuário possa reincluí-las.
         var displayed=routine ? chores : plan.Tasks.Where(t=>!Dismissed(t));
         foreach (var group in displayed.GroupBy(t=>Dismissed(t) ? "Dispensadas hoje" : t.Automatic || h.IsDone(t.Key) ? "Concluídas" :
             t.Later ? routine ? "Opcionais ou adiadas" : "Aguardar ou revisar" : "Agora").OrderBy(g=>g.Key=="Agora" ? 0 : g.Key=="Concluídas" ? 2 : 1))
@@ -437,6 +459,7 @@ internal sealed partial class Companion
         if (pending.Count==0) { Link(body,"Voltar ao dia",()=>JourneyPage("Hoje")); return; }
         const int size=6;
         int pages=(pending.Count+size-1)/size;
+        // Outra leitura pode ter confirmado itens da última página enquanto a lista estava aberta.
         backlogPage=Math.Clamp(backlogPage,0,pages-1);
         var controls=Row(body,3);
         Link(controls,"‹",()=>{backlogPage--; DrawJourney();}).IsEnabled=backlogPage>0;
@@ -466,6 +489,8 @@ internal sealed partial class Companion
         if (snapshot==null || task.Automatic || journal!=h || !plan.Tasks.Contains(task)) return;
         h.Skipped.Remove(task.Key);
         h.Toggle(task.Key,task.Title);
+        // O evento possui uma chave geral e uma tarefa datada. Ao desfazer, preserve
+        // uma eventual confirmação feita em outro dia.
         if (task.Event is string id)
         {
             if (h.IsDone(task.Key)) h.Done[id]=h.Done[task.Key];
@@ -478,6 +503,7 @@ internal sealed partial class Companion
     private void TaskDetails(StackPanel body,JourneyHistory h)
     {
         Link(body,"‹ Checklist",()=>JourneyPage(taskSource));
+        // Busque a tarefa pela chave no plano atual. A prioridade pode ter mudado desde o clique.
         var t=plan.Tasks.FirstOrDefault(x=>x.Key==focusKey);
         if (t==null) { Note(body,"A prioridade mudou. Confira a agenda atual."); return; }
         Note(body,t.Title,19);

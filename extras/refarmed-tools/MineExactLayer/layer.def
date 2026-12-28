@@ -1,3 +1,4 @@
 ; O carregador Vulkan negocia a interface por esta única exportação.
+; A versão da interface é combinada antes de encaminhar a criação da instância em layer.c.
 EXPORTS
     vkNegotiateLoaderLayerInterfaceVersion

@@ -15,11 +15,21 @@ namespace Refarmed.Tools.Cheats;
 internal sealed class PortProfile
 {
     internal const int RamSize = 0x200000;
-    // A JSON profile alone cannot attest to the Journey record layout or the native Vulkan
-    // layer. In particular, a profile with a valid field layout can still lack either one.
+    // O perfil JSON identifica o formato dos campos. Jornada, comandos e minas dependem de
+    // validação separada por binário, pois podem mudar sem alterar o formato do diário.
     /// <summary>Capacidades avaliadas separadamente para cada binário revisado pela equipe.</summary>
     [Flags]
-    private enum Validated { Journey = 1, Commands = 2, Mines = 4, AllThree = Journey | Commands | Mines }
+    private enum Validated
+    {
+        /// <summary>Estruturas da Jornada revisadas para o binário.</summary>
+        Journey = 1,
+        /// <summary>Executor de edições ao vivo revisado para a versão.</summary>
+        Commands = 2,
+        /// <summary>Integração de sorteio das duas minas revisada para a versão.</summary>
+        Mines = 4,
+        /// <summary>Reúne as três revisões, preservando as verificações de símbolos exigidas por cada recurso.</summary>
+        AllThree = Journey | Commands | Mines
+    }
     private static readonly IReadOnlyDictionary<string, Validated> Reviewed = new Dictionary<string, Validated>(StringComparer.OrdinalIgnoreCase)
     {
         ["094B255879B771B8B733A31DA0419DE4DE6C2BF21757EAACBD182B57877FEE1F"] = Validated.AllThree,
@@ -31,6 +41,8 @@ internal sealed class PortProfile
     private const int MineCodeSampleSize = 32;
     private static readonly string[] MineCodeSymbols =
     ["oGF_FARM_80113310", "oGF_FARM_80113A20", "oGF_FARM_80112FA8", "oGF_FARM_80112D10", "savestate_point"];
+    // Tamanhos mínimos exigidos para cada símbolo de dados. Os recursos opcionais seguem
+    // validações próprias para que sua ausência não impeça o uso do catálogo básico.
     private static readonly Dictionary<string, int> SymbolSizes = new(StringComparer.Ordinal)
     {
         ["g_ram"] = RamSize, ["g_cfg"] = 1, ["g_frame"] = 8, ["g_view2_run"] = 4, ["g_machine"] = 4,
@@ -39,14 +51,22 @@ internal sealed class PortProfile
     };
 
     private readonly Dictionary<string, int> offsets;
+    /// <summary>Definição selecionada pela identidade do arquivo inspecionado.</summary>
     internal PortDefinition Definition { get; }
+    /// <summary>Tamanho da imagem carregada, que pode diferir do tamanho do arquivo em disco.</summary>
     internal int ImageSize { get; }
+    /// <summary>Trechos usados para conferir se a sessão corresponde à imagem inspecionada.</summary>
     internal IReadOnlyList<ImageEvidence> Evidence { get; }
+    /// <summary>Conjunto completo de evidências da mineração ou coleção vazia quando a validação falha.</summary>
     internal IReadOnlyDictionary<string, ImageEvidence> MineCodeCandidates { get; }
+    /// <summary>Deslocamento do símbolo em relação à base da imagem carregada, em bytes.</summary>
     internal int this[string symbol] => offsets[symbol];
+    /// <summary>Indica se o perfil permite distinguir restaurações de estados durante a execução.</summary>
     internal bool CanTrackStateLoads => offsets.ContainsKey("savestate_serial");
+    /// <summary>Exige leitura conhecida do terreno e detecção de trocas de estado.</summary>
     internal bool CanUseFarmOverlay => CanTrackStateLoads && Definition.FarmOverlayLayout == "outdoor-v1";
     private readonly Validated validated;
+    /// <summary>Exibe a edição conhecida quando a build passou pela revisão específica do Aurora.</summary>
     internal string Edition => (validated, Definition.BuildId) switch
     {
         (0, _) => "ReFarmed",
@@ -54,12 +74,17 @@ internal sealed class PortProfile
         (_, "546c8427") => "ReFarmed 1.21 · PT-BR",
         _ => "ReFarmed"
     };
+    /// <summary>Requer a leitura externa da fazenda e a revisão das estruturas da Jornada.</summary>
     internal bool CanUseJourney => CanUseFarmOverlay && validated.HasFlag(Validated.Journey);
+    /// <summary>Capacidade do binário. A sessão ainda precisa receber a confirmação do executor.</summary>
     internal bool CanUseLiveCommands { get; }
+    /// <summary>Adicionar presentes depende tanto da leitura do inventário quanto da execução ao vivo.</summary>
     internal bool CanGiveJourneyGifts => CanUseJourney && CanUseLiveCommands;
+    /// <summary>Habilita a consulta de mapas exatos somente com identificação completa da mineração.</summary>
     internal bool CanUseMineExact => CanTrackStateLoads && validated.HasFlag(Validated.Mines) &&
         MineCodeCandidates.Count == MineCodeSymbols.Length;
 
+    /// <summary>Calcula capacidades independentes a partir da definição e das evidências encontradas.</summary>
     private PortProfile(PortDefinition definition, int imageSize, Dictionary<string, int> offsets,
         IReadOnlyList<ImageEvidence> evidence, IReadOnlyDictionary<string, ImageEvidence> mineCodeCandidates)
     {
@@ -70,7 +95,8 @@ internal sealed class PortProfile
         Evidence = evidence;
         CanUseLiveCommands = CanTrackStateLoads && validated.HasFlag(Validated.Commands) &&
             mineCodeCandidates.ContainsKey("savestate_point");
-        // Never report a partial set as a successful in-process match for the mines.
+        // A consulta dos comandos acima usa apenas o ponto de sincronização. Para as minas,
+        // exponha evidências somente se o conjunto completo tiver sido validado.
         MineCodeCandidates = mineCodeCandidates.Count == MineCodeSymbols.Length
             ? mineCodeCandidates : new Dictionary<string, ImageEvidence>();
     }
@@ -100,6 +126,8 @@ internal sealed class PortProfile
 
             var (build, marker) = ReadBuild(file, headers);
             string hash = Convert.ToHexString(SHA256.HashData(file));
+            // Informe a identidade antes de procurar o JSON. Assim a Central ainda pode indicar qual
+            // perfil deve ser importado se o executável for desconhecido.
             identified?.Invoke(new(build, hash));
             cancellation.ThrowIfCancellationRequested();
             var definition = find(hash);
@@ -118,7 +146,7 @@ internal sealed class PortProfile
                 new(headers.CoffHeaderStartOffset - 4, file.AsSpan(headers.CoffHeaderStartOffset - 4, 24).ToArray()),
                 marker
             };
-            // The linker's build identifier is an immutable note, separate from the ReFarmed version string.
+            // A nota do vinculador é independente do identificador de versão exibido pelo ReFarmed.
             var linkNote = headers.SectionHeaders.FirstOrDefault(section => section.Name == ".buildid");
             if (linkNote.VirtualSize is > 0 and <= 4096)
                 evidence.Add(new(linkNote.VirtualAddress, RawSection(file, linkNote).Slice(0, linkNote.VirtualSize).ToArray()));
@@ -212,7 +240,7 @@ internal sealed class PortProfile
                     raw >= 0 && raw + MineCodeSampleSize <= file.Length &&
                     mineCodeCandidates.TryAdd(name, new((int)rva, file.AsSpan((int)raw, MineCodeSampleSize).ToArray())))
                     continue;
-                // Refuse ambiguous or invalid anchors without affecting the existing panel's profile.
+                // Uma referência ambígua invalida a evidência opcional sem descartar o perfil básico.
                 duplicateMineSymbols.Add(name);
                 mineCodeCandidates.Remove(name);
             }
@@ -234,9 +262,9 @@ internal sealed class PortProfile
             }
             if (!SymbolSizes.TryGetValue(name, out int size))
                 continue;
-            // Static functions can share a COFF name with a static data variable in another
-            // translation unit (e.g. farmmix's want() and savestate's want). Only a function
-            // explicitly identified as such in an executable section is excluded here.
+            // Uma função estática e um dado de outra unidade de compilação podem ter o mesmo nome
+            // COFF, como want em farmmix e savestate. Só ignore uma função explicitamente
+            // identificada como tal em uma seção executável.
             ushort type = BinaryPrimitives.ReadUInt16LittleEndian(symbol[14..]);
             if ((type & 0x30) == 0x20 && (section.SectionCharacteristics & SectionCharacteristics.MemExecute) != 0)
                 continue;
@@ -256,7 +284,8 @@ internal sealed class PortProfile
             throw new InvalidDataException($"Símbolos necessários ausentes: {string.Join(", ", missing)}.");
         if (stateSerial > 0 && stateFileOffset >= 0)
         {
-            // Match the loads that copy serial to *n and return status from savestate_status.
+            // Confira se os candidatos de serial e resultado correspondem ao par consultado por
+            // savestate_status. Os nomes isolados são compartilhados por vários módulos.
             var code = file.AsSpan(stateFileOffset, 192);
             for (int i = 0; i < code.Length - 13; i++)
             {
@@ -319,6 +348,8 @@ internal sealed record ImageEvidence(int Offset, byte[] Bytes);
 internal sealed record PortDefinition(int SchemaVersion, string BuildId, string Sha256, string RamLayout,
     int InputScriptOffset, bool LocalCoopValidated, string? FarmOverlayLayout = null)
 {
+    // Aceitar chaves desconhecidas ou repetidas poderia esconder um erro de digitação em um
+    // perfil local e deixar o autor acreditar que a opção teve efeito.
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerOptions.Web)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,

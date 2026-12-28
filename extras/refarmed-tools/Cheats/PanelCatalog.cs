@@ -8,7 +8,9 @@ namespace Refarmed.Tools.Cheats;
 internal sealed record PanelEntry(string Id, string Name, string Category, string Aliases,
     IReadOnlyList<Field> Fields, Effect Effect = Effect.None)
 {
+    /// <summary>Distingue uma ficha com seletor de posições de uma edição de campo único.</summary>
     internal bool IsStorage => Fields.Count > 1;
+    /// <summary>Usa a legenda da ficha nas listas que não fornecem um modelo visual.</summary>
     public override string ToString() => Name;
 }
 
@@ -19,10 +21,14 @@ internal static class PanelCatalog
 {
     private static readonly CompareInfo Portuguese = CultureInfo.GetCultureInfo("pt-BR").CompareInfo;
     private const CompareOptions SearchOptions = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+    /// <summary>Ação coletiva vinculada à prévia do terreno e sem um campo escalar associado.</summary>
     internal static PanelEntry OutdoorWater { get; } = new("action-water-outdoors", "Regar plantações externas", "Fazenda",
         "rega lavoura horta cultivos solo terra molhar canteiros campo", []);
+    /// <summary>Materializa o catálogo uma vez para preservar identificadores e a ordem da navegação.</summary>
     internal static IReadOnlyList<PanelEntry> Entries { get; } = Build().ToArray();
+    /// <summary>Ficha da distribuição de inverno, separada da ativação do minimapa exato.</summary>
     internal static PanelEntry Mine { get; } = Entries.Single(e => e.Fields.FirstOrDefault()?.Rule == LiveRule.Mine);
+    /// <summary>Atalhos sugeridos pelo catálogo, independentes dos favoritos persistidos.</summary>
     internal static IReadOnlyList<PanelEntry> QuickAccess { get; } =
     [
         Entries.Single(e => e.Fields.FirstOrDefault()?.Address == Catalog.Money),
@@ -36,6 +42,8 @@ internal static class PanelCatalog
     /// </summary>
     private static IEnumerable<PanelEntry> Build()
     {
+        // Cada móvel oferece uma ficha única. A ordem dos campos dentro do grupo determina
+        // qual posição o seletor de armazenamento vai editar.
         var storage = Catalog.LiveFields.Where(f => f.Rule is LiveRule.Toolbox or LiveRule.Cabinet or LiveRule.Icebox)
             .GroupBy(f => f.Rule).ToDictionary(group => group.Key, group => group.ToArray());
         foreach (var field in Catalog.LiveFields)
@@ -63,6 +71,8 @@ internal static class PanelCatalog
                     _ => ""
                 }
             };
+            // Os favoritos e atalhos referenciam este identificador. O texto traduzido e os termos
+            // de pesquisa podem mudar sem quebrar preferências já gravadas.
             yield return new($"field-{field.Rule}-{PreferenceAddress(field.Address):X}-{field.Width}", field.Name, field.Category, aliases, [field]);
         }
         yield return OutdoorWater;
@@ -103,9 +113,11 @@ internal static class PanelCatalog
         return saved;
     }
 
+    /// <summary>Produz uma ficha de efeito identificada pelo tipo, sem duplicar campos do diário.</summary>
     private static PanelEntry Continuous(Effect effect, string name, string aliases) =>
         new($"effect-{effect}", name, "Efeitos contínuos", aliases, [], effect);
 
+    /// <summary>Obtém o mesmo nome do catálogo para os avisos de conflito em uma edição.</summary>
     internal static string EffectName(Effect effect) => Entries.First(e => e.Effect == effect).Name;
 
     /// <summary>
@@ -125,6 +137,7 @@ internal static class PanelCatalog
             .ToArray();
     }
 
+    /// <summary>Pesquisa em português mesmo quando o jogador omite acentos ou muda as maiúsculas.</summary>
     private static bool Contains(string text, string term) => Portuguese.IndexOf(text, term, SearchOptions) >= 0;
 
     /// <summary>Interpreta horas e minutos do painel clássico como minutos desde a meia-noite.</summary>
@@ -143,6 +156,7 @@ internal static class PanelCatalog
         uint hour = minute / 60;
         if (clock24)
             return $"{hour:00}:{minute % 60:00}";
+        // Em 12 horas, meia-noite e meio-dia compartilham o número 12. Calcule AM/PM antes da redução.
         uint displayHour = hour % 12;
         return $"{(hour < 12 ? "AM" : "PM")} {(displayHour == 0 ? 12 : displayHour)}:{minute % 60:00}";
     }
@@ -190,9 +204,12 @@ internal sealed class PanelPreferences(string file)
             id == e.Id[..^1] + "1")?.Id)
         .OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
 
+    /// <summary>Recupera parâmetros válidos. O estado ligado é exclusivo da sessão.</summary>
     internal EffectSettings LoadEffects() => Read().Effects is { Valid: true } settings ? settings : new();
 
+    /// <summary>Recupera os minérios e a faixa de andares para a próxima ativação manual.</summary>
     internal MineSettings LoadMine() => Read().Mine is { Valid: true } settings ? settings : new();
+    /// <summary>Mostra o indicador em instalações que ainda não gravaram uma escolha.</summary>
     internal bool LoadMineHud() => Read().MineHud ?? true;
     /// <summary>
     /// Recupera as combinações válidas respeitando as escolhas do usuário durante a migração dos padrões.
@@ -205,6 +222,8 @@ internal sealed class PanelPreferences(string file)
         if (saved is null || !saved.All(pair => pair.Key != Native.Shortcut.None && Enum.IsDefined(pair.Key) &&
             pair.Value is { Valid: true }) || saved.Values.Distinct().Count() != saved.Count)
             return defaults;
+        // Sem a marca de migração, a ausência de um atalho pode significar uma versão antiga.
+        // Depois da primeira configuração explícita, preserve também as teclas removidas.
         if (!settings.OverlayShortcutsConfigured)
             foreach (var (action, chord) in defaults)
                 if (action is Native.Shortcut.VillagerSearch or Native.Shortcut.VillagerCard or Native.Shortcut.FarmOverlay or Native.Shortcut.Integrated &&
@@ -224,6 +243,7 @@ internal sealed class PanelPreferences(string file)
         try
         {
             string json = File.ReadAllText(file);
+            // O formato inicial era um vetor de favoritos. Aceite-o até a primeira gravação do objeto completo.
             return json.TrimStart().StartsWith('[')
                 ? new(JsonSerializer.Deserialize<string[]>(json))
                 : JsonSerializer.Deserialize<Settings>(json) ?? new();
@@ -234,10 +254,16 @@ internal sealed class PanelPreferences(string file)
         }
     }
 
+    // Cada editor salva só sua parte sobre a última leitura do arquivo compartilhado.
+    /// <summary>Salva os identificadores de favoritos na ordem escolhida pelo jogador.</summary>
     internal void Save(IReadOnlyList<string> ids) => Save(Read() with { Favorites = ids.ToArray() });
+    /// <summary>Persiste parâmetros para a próxima ativação manual dos efeitos.</summary>
     internal void SaveEffects(EffectSettings settings) => Save(Read() with { Effects = settings });
+    /// <summary>Lembra minérios e andares entre visitas sem ativar a alteração da tabela.</summary>
     internal void SaveMine(MineSettings settings) => Save(Read() with { Mine = settings });
+    /// <summary>Preserva a visibilidade do indicador separadamente do sorteio exato.</summary>
     internal void SaveMineHud(bool visible) => Save(Read() with { MineHud = visible });
+    /// <summary>Registra inclusive escolhas vazias para diferenciar remoção intencional de configuração antiga.</summary>
     internal void SaveShortcuts(Dictionary<Native.Shortcut, Native.KeyChord> shortcuts) =>
         Save(Read() with { Shortcuts = shortcuts, OverlayShortcutsConfigured = true, IntegratedShortcutConfigured = true });
 

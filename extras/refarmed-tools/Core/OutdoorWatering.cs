@@ -6,10 +6,15 @@ namespace Refarmed.Tools;
 /// rega.</summary>
 public static class OutdoorWatering
 {
-    // ReFarmed runtime/sprites.c: outdoor field used by Harvest Sprites.
+    /// <summary>Início do terreno externo usado pelos duendes em <c>runtime/sprites.c</c>.</summary>
     public const int FieldAddress = 0x71DFC;
+    /// <summary>Número de células externas, na mesma ordem de linhas de <see
+    /// cref="FarmOverlay"/>.</summary>
     public const int TileCount = 25 * 45;
+    /// <summary>Bytes de cada célula. O item vem no início, o solo no deslocamento 2 e o estágio
+    /// no 4.</summary>
     public const int TileSize = 8;
+    /// <summary>Tamanho em bytes da leitura completa exigida para preparar uma rega.</summary>
     public const int FieldSize = TileCount * TileSize;
     private const int GroundOffset = 2;
     private const ushort DryTilledSoil = 0x168;
@@ -17,16 +22,14 @@ public static class OutdoorWatering
     private const ushort DrySownSoil = 0x16A;
     private const ushort WetSownSoil = 0x16B;
 
-    // GF_FARM field.c, field_gate_open and the daily tick. Germination changes
-    // the soil back to tilled, even though the plant still occupies the cell.
-    // farm_tables.c, crop_table: avoid watering mature post-germination plants.
+    // Em GF_FARM/field.c, a germinação pode devolver o solo ao estado arado mesmo com a planta na célula.
     /// <summary>Calcula o solo úmido correspondente. Zero significa que o quadrado atual deve permanecer
     /// intacto.</summary>
     internal static ushort WateredGround(ushort item, ushort ground, byte stage)
     {
         if (item is not (>= 0x22 and <= 0x36 or 0x178 or 0x179) || stage > 4 ||
             item == 0x36 && stage != 0) return 0;
-        // A mature crop may still have sown soil (e.g. turnip, stage 2).
+        // Use os estágios de crop_table em farm_tables.c. Um nabo maduro ainda pode ter solo semeado no estágio 2.
         int grown = item switch
         {
             0x22 or 0x23 or 0x2D or 0x2E or 0x2F => 2,
@@ -38,6 +41,7 @@ public static class OutdoorWatering
         return ground == DryTilledSoil && stage > 0 ? WetTilledSoil : (ushort)0;
     }
 
+    /// <summary>Confere se a área indicada pelo jogo corresponde à fazenda externa.</summary>
     public static bool InOutdoorFarm(Func<int, int, uint> read) => read(0xA0466, 2) == 1;
 
     /// <summary>Constrói o lote de rega a partir de uma leitura completa, preservando item e estágio de

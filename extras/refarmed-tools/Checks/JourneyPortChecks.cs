@@ -8,6 +8,8 @@ using static Refarmed.Tools.Cheats.JourneyPlanner;
 /// da Jornada.</summary>
 internal static class JourneyPortChecks
 {
+    /// <summary>Associa a falha à configuração ou à integração com o port que motivou a
+    /// expectativa.</summary>
     private static void Check(bool ok, string name)
     {
         if (!ok) throw new InvalidOperationException("Jornada 2.2 · "+name);
@@ -17,6 +19,7 @@ internal static class JourneyPortChecks
     /// duendes.</summary>
     internal static void Run()
     {
+        // Inclua comentários, espaços e uma chave repetida para reproduzir um arquivo editado pelo launcher.
         var options=PortOptions.Parse(["# comentário","hardmode=0","hardmode = 1 ; ativo","clock24=1",
             "clockminutes=1","clockspeed=80","petstats=1","dogfollow=1","horsetown=1","festivalwool=1",
             "bagstack=1","giftback=1","queenbed=1","bigfridge=1","shopcount=1","swapitem=1","shipopen=1",
@@ -25,6 +28,7 @@ internal static class JourneyPortChecks
             options.PetStats && options.DogFollow && options.HorseTown && options.FestivalWool && options.QueenBed &&
             options.GiftBack && options.ShopCount && options.BagStack && options.BigFridge && options.SwapItem &&
             options.ShipOpen && options.PriceKnown && options.Warning=="","opções do launcher");
+        // Teste valores ímpares, preços mínimos e o teto de compra para revelar diferenças de arredondamento.
         Check(options.Buy(101)==151 && options.Buy(30000)==32767 && options.Sell(25)==17 &&
             options.Sell(1)==1 && options.Sell(0)==0 && options.Sell(-1)==-1,"preços difíceis");
         Check(PortOptions.Parse(["game_lang=ja","clockspeed=0","hardmode=?"]) is
@@ -32,6 +36,7 @@ internal static class JourneyPortChecks
         Check(PortOptions.Parse([]) is { ClockSpeed:100, HardMode:false, Clock24:false },"instalação padrão");
         Check(options is { SpriteHire:true, SpriteSpeed:4, SpriteSkill:3, SpriteWeekCost:1000, SpriteMonthCost:1500 } &&
             new PortOptions() is {SpriteWeekCost:200, SpriteMonthCost:450},"preços de contratação");
+        // Uma nova data de modificação sozinha não significa que as opções em uso ficaram desatualizadas.
         Check(!options.ChangedSinceConnection(options with {IniStamp=DateTime.UtcNow}) &&
             options.ChangedSinceConnection(options with {CropWalk=true}) &&
             options.ChangedSinceConnection(options with {HardMode=false}) &&
@@ -46,6 +51,7 @@ internal static class JourneyPortChecks
         void Word(int at,uint value)=>BinaryPrimitives.WriteUInt32LittleEndian(ram.AsSpan(at),value);
         JourneySnapshot Sample(PortOptions o)=>JourneyReading.Decode(Read,"aurora",options:o) ??
             throw new InvalidOperationException("Amostra recusada.");
+        // As duas sequências ligam a posição real do duende ao ID dos atalhos gravados na ordem anterior.
         string[] names=["Chef","Nappy","Timid","Hoggy","Staid","Bold","Aqua"];
         string[] old=["Chef","Nappy","Hoggy","Timid","Aqua","Bold","Staid"];
         for(int i=0;i<7;i++)
@@ -72,6 +78,7 @@ internal static class JourneyPortChecks
         Check(helpers.Values["harvestSkill:Hoggy"]==53 && helpers.Values["waterSkill:Aqua"]==76 &&
             helpers.Values["animalSkill:Staid"]==94 && helpers.Values["contractDays:Timid"]==3 &&
             helpers.Values["job:Bold"]==2,"contratos e habilidades");
+        // Regrave o histórico antigo uma vez. A segunda leitura não deve permutar novamente os recordes.
         var migrated=JsonSerializer.Deserialize<JourneyHistory>("""{"Best":{"Hoggy":123,"Staid":145,"Karen":24000},"Done":{"5/gift/Hoggy":{"Date":5,"Minute":400,"Label":"Teste","Review":true}}}""")!;
         var reloaded=JsonSerializer.Deserialize<JourneyHistory>(JsonSerializer.Serialize(migrated))!;
         Check(reloaded.Best["Timid"]==123 && reloaded.Best["Aqua"]==145 && !reloaded.Best.ContainsKey("Hoggy") &&
@@ -79,6 +86,7 @@ internal static class JourneyPortChecks
             reloaded.IngredientReservations.Count==0 && reloaded.SavingsTarget==0,
             "corrigir uma única vez os máximos da versão anterior preservando revisões manuais");
 
+        // Combine um sábado com estoque e vendas para cruzar as ofertas da TV e os preços no modo difícil.
         Half(0x70CF6,6);
         Half(0x70D06,1);
         Word(0x7AFB8,1);
@@ -107,6 +115,8 @@ internal static class JourneyPortChecks
         Check(first.Values["income"]==150000 && first.Values["expenses"]==25000 &&
             first.Values["basketItems"]==3 && first.Values["basketGold"]==105 && first.Facts["binKnown"] &&
             first.Values["bin:122"]==2 && !Sample(new()).Facts["binKnown"],"saldo, cesta e pilha com arredondamento unitário");
+        // Ative a segunda página da geladeira e confirme que seu conteúdo só aparece com o recurso
+        // habilitado.
         Half(0x71A88,7);
         Half(0x9C180,0x8000);
         Half(0x9C000,0x7A);
@@ -120,6 +130,8 @@ internal static class JourneyPortChecks
         Half(0x9C182,0x8001);
         Check(!Sample(options).Facts["bedOffer"] && Sample(options).Facts["bedDelivered"] &&
             !Sample(options).Values.ContainsKey("bedDue"),"cama entregue");
+        // Mude apenas a quantidade guardada na segunda página para invalidar uma prévia de presentes já
+        // calculada.
         Half(0x9C004,4);
         Check(second.BagToken!=Sample(options).BagToken,"segunda página invalida a prévia dos presentes");
         var h=new JourneyHistory { SavingsTarget=3000,IngredientReservations=new() { [0x7A]=1 } };
@@ -128,6 +140,7 @@ internal static class JourneyPortChecks
             "preferências da Jornada e venda de excedentes");
         Check(NextHeart(4999)==5000 && NextHeart(5000)==20000 && NextHeart(60000)==65535,"próximo nível");
         var places=new Dictionary<string,GameSession.VillagerReading>();
+        // A opção de devolver presentes deve considerar os limites distintos de pretendentes e duendes.
         var capped=second with {Affection=new Dictionary<string,int>{{"Karen",65535},{"Chef",255}}};
         Check(Allocate(["Karen","Chef"],capped,places).Count==0 && Allocate(["Karen","Chef"],capped with {Options=new()},places).Count==2,
             "devolução de presente sem ganho para pretendente e duende");
@@ -140,6 +153,8 @@ internal static class JourneyPortChecks
         Check(GiftNotice("Karen",0,birthday).Contains("Aniversário") &&
             GiftNotice("Karen",0,repeated).Contains("Já recebeu") && GiftNotice("Karen",4,capped).Contains("negativo") &&
             Allocate(["Karen"],repeated,places).Count==0,"aniversário, repetição e presente negativo");
+        // O limite de pontos e a sugestão de presente não comprovam entrega. A rotina precisa do sinal
+        // do jogo.
         var history=new JourneyHistory();
         history.Observe(capped,false);
         JourneyRoutine.Observe(history,capped,null);
@@ -147,6 +162,8 @@ internal static class JourneyPortChecks
         history.Observe(repeated,false);
         JourneyRoutine.Observe(history,repeated,capped);
         Check(history.IsDone(DayKey(history,"gift/Karen")),"sinal do jogo confirma a entrega");
+        // Aumente o estoque uma unidade por vez. A reserva tem prioridade, seguida pelo presente e pelo
+        // excedente vendável.
         var priced=bag with {Values=new Dictionary<string,int>{{"sale:"+item,70}}};
         history.IngredientReservations[item]=1;
         StockEstimate Forecast(JourneySnapshot snapshot)=>Estimate(snapshot,history,
@@ -156,6 +173,8 @@ internal static class JourneyPortChecks
             Forecast(priced with {Bag=new Dictionary<int,int>{{item,3}}}) is {Reserve:1,Gifts:1,Surplus:1,Proceeds:70} &&
             Forecast(priced with {Bag=new Dictionary<int,int>()}) is {Missing:1,Proceeds:0},
             "ingrediente, presente e venda não compartilham uma unidade");
+        // Cruze os limites da proteção de lã no outono e confira também o texto de acompanhamento do
+        // cachorro.
         var sheep=second with {Season=2,Day=14,Values=new Dictionary<string,int>{{"dog",1},{"sheep",1},{"barnAnimals",1},
             {"woolSheep",1},{"tool-id:27",1}}};
         h.Observe(sheep,false);
@@ -165,6 +184,8 @@ internal static class JourneyPortChecks
             JourneyRoutine.Tasks(h,sheep with {Day=13}).Any(t=>t.Key.EndsWith("/shear")) &&
             JourneyRoutine.Tasks(h,sheep with {Day=21}).Any(t=>t.Key.EndsWith("/protectWool")) &&
             JourneyRoutine.Tasks(h,sheep with {Day=22}).Any(t=>t.Key.EndsWith("/shear")),"proteção de lã e acompanhamento");
+        // Sem a lista do caixote, a variação do saldo deve corresponder ao preço de uma unidade no modo
+        // difícil.
         var before=second with {Bag=new Dictionary<int,int>{{0x7A,1}},
             Values=new Dictionary<string,int>{{"area",1},{"inHand",0x7A},{"shippingGold",0}}};
         var after=second with {Values=new Dictionary<string,int>{{"area",1},{"inHand",0},{"shippingGold",17}},
@@ -191,6 +212,8 @@ internal static class JourneyPortChecks
         var places=new Dictionary<string,GameSession.VillagerReading>();
         try
         {
+            // Só o plano publicado pode enriquecer a rotina do dia. Uma previsão nunca substitui a
+            // observação de conclusão.
             AgriculturePlanner.Storage=path;
             AgriculturePlanner.Save(input,layout);
             Check(!Build(h,s,places).Tasks.Any(t=>t.Key.StartsWith("agri/")),"rascunho fora do checklist");

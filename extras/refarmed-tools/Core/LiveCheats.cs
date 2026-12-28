@@ -6,8 +6,40 @@ namespace Refarmed.Tools;
 /// ativa.</summary>
 public enum LiveRule
 {
-    None, Water, Seeds, Toolbox, Cabinet, Icebox, Utensils, Expenses, Clock, MysticBerry,
-    House, Barn, Coop, Greenhouse, Mine, Swim, Sumo
+    /// <summary>Campo que segue o fluxo comum de edição e as restrições do catálogo.</summary>
+    None,
+    /// <summary>Carga de um regador confirmado no espaço escolhido.</summary>
+    Water,
+    /// <summary>Quantidade de sementes validada pelo tipo de ferramenta no mesmo registro.</summary>
+    Seeds,
+    /// <summary>Posição da caixa que recebe uma ferramenta e seus dados de uso.</summary>
+    Toolbox,
+    /// <summary>Posição do armário limitada às escolhas de armazenamento compatíveis.</summary>
+    Cabinet,
+    /// <summary>Posição de alimento disponível depois da melhoria da cozinha.</summary>
+    Icebox,
+    /// <summary>Conjunto dos oito indicadores de utensílios da cozinha.</summary>
+    Utensils,
+    /// <summary>Total de gastos da estação, separado do saldo em mãos.</summary>
+    Expenses,
+    /// <summary>Minutos desde a meia-noite com atualização dos campos associados ao relógio.</summary>
+    Clock,
+    /// <summary>Indicador individual preservado junto dos demais bits do jogador.</summary>
+    MysticBerry,
+    /// <summary>Etapa de melhoria da casa, sujeita ao estado da obra.</summary>
+    House,
+    /// <summary>Conclusão da expansão do celeiro quando não há obra impeditiva.</summary>
+    Barn,
+    /// <summary>Expansão do galinheiro, independente da melhoria do celeiro.</summary>
+    Coop,
+    /// <summary>Construção da estufa, distinta do terreno agrícola externo.</summary>
+    Greenhouse,
+    /// <summary>Distribuição temporária de minérios por andar na mina de inverno.</summary>
+    Mine,
+    /// <summary>Cruzamento da linha de chegada na fase válida da prova de natação.</summary>
+    Swim,
+    /// <summary>Queda da galinha adversária durante a disputa de sumô.</summary>
+    Sumo
 }
 
 /// <summary>Define os comandos exclusivos da sessão ao vivo e seus efeitos sobre campos
@@ -18,20 +50,27 @@ public static class LiveCheats
     private const int BuildingFlags = 0x6C874;
     private const uint WorkUnderway = 1u << 24;
     private const int House = 0x70D06;
+    // As três áreas de armazenamento são contíguas, cada uma com 64 registros de seis bytes.
     private const int Icebox = 0x70D42;
     private const int Toolbox = Icebox + 64 * 6;
     private const int Cabinet = Toolbox + 64 * 6;
     private const int HeldTool = 0x71A84;
     private const int BagTools = 0x71A90;
+    /// <summary>Quantidade de água usada ao criar um regador cheio ou repor sua carga.</summary>
     public const int WaterFull = 100;
 
+    /// <summary>Reconhece os cinco níveis de regador pelo ID da ferramenta.</summary>
     public static bool IsWateringCan(uint item) => item is >= 0x15 and <= 0x19;
+    /// <summary>Reconhece os itens cujo campo de carga representa a quantidade de sementes, incluindo
+    /// flores e pasto.</summary>
     private static bool IsSeed(uint item) => item is >= 0x22 and <= 0x36;
 
     /// <summary>Estende o catálogo com cargas, armazenamento, construções e ações condicionadas à
     /// cena.</summary>
     internal static IEnumerable<Field> Fields(IReadOnlyList<Choice> tools, IReadOnlyList<Choice> items)
     {
+        // A geladeira e o armário aceitam subconjuntos diferentes do inventário. Zero permite
+        // esvaziar o espaço.
         var pantry = items.Where(c => c.Value == 0 || c.Value is >= 0x41 and <= 0x4F or >= 0x56 and <= 0x5F or
             >= 0x87 and <= 0x90 or >= 0x97 and <= 0xA3 or >= 0xA5 and <= 0xA7 or
             >= 0xAD and <= 0xE1 or >= 0xE3 and <= 0xE5 or 0xE8 or >= 0xF3 and <= 0xF5 or
@@ -41,6 +80,8 @@ public static class LiveCheats
             0xE6 or 0xE7 or >= 0xF7 and <= 0xF9).ToArray();
         for (int slot = 0; slot <= 8; slot++)
         {
+            // O mesmo par de bytes guarda água ou quantidade de sementes. O ID no início do registro
+            // distingue os casos.
             int address = slot == 0 ? HeldTool : BagTools + (slot - 1) * 6;
             string place = slot == 0 ? "na mão" : $"na mochila {slot}";
             yield return new("Cargas e sementes", $"Regador {place} · água", address + 4, 2, 0, WaterFull, Slot: slot, Rule: LiveRule.Water);
@@ -103,6 +144,8 @@ public static class LiveCheats
                     return [];
                 uint count = value == 0 ? 0u : field.Rule == LiveRule.Toolbox && IsWateringCan(value) ? WaterFull : 1u;
                 return [new(field.Address, [encoded[0], encoded[1], 0, 0, (byte)count, 0])];
+            // Ativar o bit 9 mantém as demais condições do jogador e independe do contador de Power
+            // Berries.
             case LiveRule.MysticBerry:
                 return [Word(PlayerFlags, read(PlayerFlags, 4) | 0x200)];
             case LiveRule.Clock:
@@ -128,6 +171,8 @@ public static class LiveCheats
                     _ => (1u << 25) | (1u << 30)
                 };
                 var buildingFlags = Word(BuildingFlags, read(BuildingFlags, 4) | flags);
+                // A estufa também exige um indicador no registro da fazenda, além dos bits de conclusão de
+                // obra.
                 return field.Rule == LiveRule.Greenhouse
                     ? [new(field.Address, encoded), buildingFlags, Word(0x70D30, read(0x70D30, 4) | 0x2000)]
                     : [new(field.Address, encoded), buildingFlags];
@@ -136,6 +181,8 @@ public static class LiveCheats
         }
     }
 
+    /// <summary>Codifica um valor de 16 bits em ordem little-endian, rejeitando valores que
+    /// perderiam bits.</summary>
     internal static GameWrite Half(int address, uint value)
     {
         byte[] bytes = new byte[2];
@@ -143,6 +190,7 @@ public static class LiveCheats
         return new(address, bytes);
     }
 
+    /// <summary>Codifica uma palavra completa de 32 bits em ordem little-endian.</summary>
     internal static GameWrite Word(int address, uint value)
     {
         byte[] bytes = new byte[4];

@@ -21,6 +21,8 @@ internal static class JourneyRouteChecks
 
             string destination = ExportPath(args[1]);
             Run();
+            // Exporte a referência editorial original. Datas adaptadas e marcações de cada jogador
+            // ficam fora do catálogo.
             var catalog = new
             {
                 versao = "1.0.0",
@@ -66,6 +68,8 @@ internal static class JourneyRouteChecks
         catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
             Console.Error.WriteLine($"Falha ao exportar a Jornada. {e.Message}");
+            // Mesmo em caso de falha, sinalize que o argumento foi tratado para não cair no modo de
+            // inspeção de cartão.
             Environment.ExitCode = 2;
         }
         return true;
@@ -79,6 +83,8 @@ internal static class JourneyRouteChecks
         while (!File.Exists(Path.Combine(root.FullName, "extras", "refarmed-tools", "Checks", "Checks.csproj")))
             root = root.Parent ?? throw new ArgumentException("Execute o exportador no repositório do ReFarmed.");
 
+        // Resolva o caminho a partir do repositório antes de conferir a extensão e os limites da pasta
+        // de saída.
         string output = Path.Combine(root.FullName, "build", "refarmed-tools");
         string relative = Path.GetRelativePath(output, Path.GetFullPath(requested, root.FullName));
         string[] parts = relative.Split(Path.DirectorySeparatorChar);
@@ -87,6 +93,8 @@ internal static class JourneyRouteChecks
             !Path.GetExtension(relative).Equals(".json", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("O arquivo .json deve ficar dentro de build/refarmed-tools.");
 
+        // A validação textual não detecta uma junção em uma pasta intermediária. Confira cada
+        // componente no disco.
         var current = root;
         foreach (string part in new[] { "build", "refarmed-tools" }.Concat(parts.SkipLast(1)))
         {
@@ -108,6 +116,8 @@ internal static class JourneyRouteChecks
             if (!ok) throw new InvalidOperationException("Falha no roteiro de Jornada · " + subject);
         }
 
+        // A unicidade dos IDs vale para o conjunto dos roteiros, pois o histórico identifica as metas
+        // por essa chave.
         var ids = new HashSet<string>(StringComparer.Ordinal);
         int dates = 0, dated = 0, measurable = 0;
         Check(JourneyRoutes.Names.SequenceEqual(["Normal", "Expert", "Master", "Ultimate"]), "catálogo");
@@ -138,6 +148,8 @@ internal static class JourneyRouteChecks
                 string key = $"{route}/{year}/{season}/{day}";
                 Check(at.SequenceEqual(all.Where(g => g.Year == year && g.Season == season && day >= g.StartDay && day <= g.EndDay)), key);
                 Check(at.DistinctBy(g => g.Title).Count() == at.Count, key + " repetição");
+                // O dia de abertura fica vazio. Os demais têm uma rotina por data, mesmo sem etapa
+                // específica.
                 Check(n == 0 ? at.Count == 0 : at.Count(g => g.Id.StartsWith("routine-")) == 1, key + " rotina");
                 if (at.Any(g => !g.Id.StartsWith("routine-"))) dated++;
                 dates++;
@@ -172,6 +184,8 @@ internal static class JourneyRouteChecks
         Milestones("Ultimate", 0, [2,3,4,5,6,7,10,11,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30]);
         Milestones("Ultimate", 1, [1,2,3,5,6,7,9,10,18,19,20,23,25,26,27,29,30]);
         Milestones("Ultimate", 2, [1,8,10,17,20,24,26,27,30]);
+        // Nas estações sem instruções do detonado, a rotina preenche a agenda sem criar compromissos
+        // editoriais.
         foreach (var (year, season) in new[] { (2,3), (3,2), (3,3) })
             for (int day = 1; day <= 30; day++)
                 Check(JourneyRoutes.ForDay("Normal", year, season, day).Single().Id.StartsWith("routine-"),
@@ -181,6 +195,8 @@ internal static class JourneyRouteChecks
         Check(JourneyRoutes.ForDay("Expert", 1, 0, 2).Any(g => g.Id == "expert-91b"), "repolhos");
         Check(JourneyRoutes.ForDay("Master", 1, 3, 15).Single(g => g.Id == "master-508b").Spoiler, "pedido de casamento");
         Check(JourneyRoutes.ForDay("Ultimate", 1, 2, 30).Single(g => g.Id == "ultimate-745").Condition == "tool-id:57", "vara melhorada");
+        // Uma compra em uma janela de dois dias usa uma só chave. Turnos de trabalho em dias sucessivos
+        // usam chaves distintas.
         Check(JourneyRoutes.ForDay("Normal", 1, 0, 15).Single(g => g.Id == "normal-119") ==
             JourneyRoutes.ForDay("Normal", 1, 0, 16).Single(g => g.Id == "normal-119"), "compra compartilhada entre datas divergentes");
         foreach (string route in new[] { "Normal", "Master" })

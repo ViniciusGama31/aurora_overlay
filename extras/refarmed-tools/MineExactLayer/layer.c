@@ -9,6 +9,8 @@
 
 void mine_exact_connect(void);
 
+// A camada sincroniza as ferramentas com a sessão do port. O conteúdo visual do painel
+// é desenhado pelo WPF fora da cadeia de comandos gráficos do jogo.
 // O port usa uma instância aqui. As consultas seguintes precisam ser encaminhadas ao elo abaixo desta camada.
 static VkInstance running_instance;
 static PFN_vkGetInstanceProcAddr next_instance;
@@ -58,6 +60,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL forward_create_device(VkPhysicalDevice phy
             if (!next)
                 return VK_ERROR_INITIALIZATION_FAILED;
             next_device = next->pfnNextGetDeviceProcAddr;
+            // A consulta de criação do dispositivo pertence à instância já obtida. Só depois da
+            // criação haverá um VkDevice válido para as demais consultas do dispositivo.
             PFN_vkCreateDevice create =
                 (PFN_vkCreateDevice)next->pfnNextGetInstanceProcAddr(running_instance, "vkCreateDevice");
             candidate->u.pLayerInfo = next->pNext;
@@ -109,6 +113,8 @@ VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(
     return VK_SUCCESS;
 }
 
+// A entrada da DLL não inicia a sessão. A conexão depende de uma instância Vulkan válida
+// e por isso fica em forward_create_instance, fora da inicialização do carregador.
 BOOL WINAPI DllMainCRTStartup(HINSTANCE self, DWORD reason, LPVOID reserved)
 {
     (void)self;

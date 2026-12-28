@@ -9,6 +9,7 @@ namespace Refarmed.Tools.Cheats;
 /// <summary>Editor das teclas de navegação e dos HUDs com validação antes de persistir as escolhas.</summary>
 internal sealed class ShortcutSettingsWindow : Window
 {
+    /// <summary>Lista as ações configuráveis na ordem de apresentação da janela.</summary>
     internal static readonly Dictionary<Shortcut, string> Names = new()
     {
         [Shortcut.Cheats] = "Painel de cheats",
@@ -27,6 +28,7 @@ internal sealed class ShortcutSettingsWindow : Window
     private Shortcut capturing;
     private readonly Func<KeyChord, string?> conflict;
 
+    /// <summary>Rascunho que a janela principal persiste somente se o diálogo terminar em Salvar.</summary>
     internal Dictionary<Shortcut, KeyChord> Bindings { get; private set; }
 
     /// <summary>Cria uma cópia das associações em uso para permitir que o usuário cancele a edição.</summary>
@@ -75,6 +77,7 @@ internal sealed class ShortcutSettingsWindow : Window
         {
             capturing = Shortcut.None;
             var defaults = DefaultShortcuts();
+            // Valide o conjunto antes de substituir o rascunho. Um conflito deve preservar todas as edições.
             foreach (var (action, chord) in defaults)
                 if (Bindings.GetValueOrDefault(action) != chord && conflict(chord) is { } error)
                 {
@@ -118,6 +121,7 @@ internal sealed class ShortcutSettingsWindow : Window
         if (capturing == Shortcut.None)
             return;
         e.Handled = true;
+        // Em combinações com Alt, o WPF pode fornecer a tecla principal em SystemKey.
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         if (key == Key.Escape)
         {
@@ -127,6 +131,7 @@ internal sealed class ShortcutSettingsWindow : Window
         }
         if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt)
             return;
+        // Ctrl esquerdo e direito são atalhos distintos. Shift e Alt são tratados por família.
         var modifiers = ShortcutModifiers.None;
         if (Keyboard.IsKeyDown(Key.LeftCtrl)) modifiers |= ShortcutModifiers.LeftControl;
         if (Keyboard.IsKeyDown(Key.RightCtrl)) modifiers |= ShortcutModifiers.RightControl;
@@ -144,6 +149,7 @@ internal sealed class ShortcutSettingsWindow : Window
                 status.Text = $"Combinação já usada por {Names[action]}.";
                 return;
             }
+        // As demais associações da aplicação são verificadas por quem abriu o diálogo.
         if (conflict(chord) is { } error)
         {
             status.Text = error;
@@ -155,7 +161,7 @@ internal sealed class ShortcutSettingsWindow : Window
         Refresh();
     }
 
-    /// <summary>Atualiza os botões refletindo o vínculo atual e o estado da captura.</summary>
+    /// <summary>Exibe as combinações do rascunho. O aviso de captura é mantido no campo de status.</summary>
     private void Refresh()
     {
         foreach (var (action, button) in rows)

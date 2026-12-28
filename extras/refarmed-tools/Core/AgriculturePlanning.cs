@@ -1,6 +1,8 @@
 namespace Refarmed.Tools;
 
-// A simulação só produz um desenho. A publicação e a gravação ficam em AgricultureStore.cs.
+// A simulação só produz um desenho. AgricultureStore.cs controla a seleção que gera tarefas na Jornada.
+// Ao adicionar uma estratégia, atualize os rótulos em Agriculture.cs na ordem do enum e
+// revise o cálculo das reservas.
 public static partial class AgriculturePlanner
 {
     /// <summary>Compara o número absoluto da estação para separar, por exemplo, a primavera de anos
@@ -18,8 +20,9 @@ public static partial class AgriculturePlanner
             latest.Seeds?.GetValueOrDefault(c.Seed) == input.Seeds?.GetValueOrDefault(c.Seed) &&
             latest.Shipped?.GetValueOrDefault(c.Seed) == input.Shipped?.GetValueOrDefault(c.Seed));
 
-    // Pacotes que os roteiros pedem para semear nesta data. Uma compra antecipada
-    // não é uma ordem de plantio. Dias sem quantidades usam as menções da estação.
+    /// <summary>Relaciona cada semente à quantidade de pacotes para semear hoje. Compras antecipadas
+    /// ficam de fora. Sem uma meta numérica, o cálculo usa as menções do roteiro na
+    /// estação.</summary>
     private static Dictionary<int, int> Targets(AgricultureInput input)
     {
         var targets = new Dictionary<int, int>();
@@ -140,6 +143,8 @@ public static partial class AgriculturePlanner
         var counts = Crops.ToDictionary(c => c.Seed, c => fixedBeds.Count(b => b.Seed == c.Seed));
         int Units(AgricultureCrop crop) => plants * crop.Harvests(input.Day);
         int Gross(AgricultureCrop crop) => prices.Sell(crop.Sale) * (Units(crop) - Reserve(strategy, Units(crop)));
+        // O custo marginal é zero enquanto houver estoque. O sentinela exclui compras ainda
+        // bloqueadas.
         int Price(AgricultureCrop crop) => counts[crop.Seed] < Packs(input, crop.Seed) ? 0 :
             Unlocked(input, crop) ? prices.Buy(crop.Cost) : int.MaxValue;
         var planned = fixedBeds.ToList();
@@ -158,6 +163,8 @@ public static partial class AgriculturePlanner
         else
         {
             var targets = strategy == AgricultureStrategy.Journey ? Targets(input) : [];
+            // Sem quantidades explícitas, menções no roteiro da estação dão mais peso às tarefas já
+            // iniciadas.
             var route = strategy == AgricultureStrategy.Journey && JourneyRoutes.Names.Contains(input.Route)
                 ? JourneyRoutes.All(input.Route).Where(g => g.Year == input.Date / 120 + 1 && g.Season == input.Season &&
                     g.EndDay >= input.Day && !g.Spoiler).ToList() : [];
@@ -195,14 +202,16 @@ public static partial class AgriculturePlanner
         return layout with { Beds = planned.ToArray() };
     }
 
-    // O estoque e a autorização de compra são independentes. Uma semente guardada pode ser usada antes do
-    // desbloqueio na loja.
+    /// <summary>Descreve receita, preço, permissão de compra e estoque de uma cultura. É possível
+    /// semear pacotes guardados antes da liberação na loja.</summary>
     private sealed record Option(AgricultureCrop Crop, int Revenue, int Price, bool Buyable, int Stock);
-    // Cada nó permite recuperar as escolhas da camada anterior sem copiar o plano a cada comparação.
+    /// <summary>Registra o lucro de uma combinação e a escolha anterior. Esse encadeamento permite
+    /// reconstruir os lotes sem copiar o plano a cada comparação.</summary>
     private sealed record Choice(Option? Crop, int Profit, Choice? Prior);
 
-    // Mochila com quantidade limitada de canteiros. Os pacotes estocados são usados antes
-    // das compras. Mantém apenas o melhor lucro de cada custo para aquela quantidade.
+    /// <summary>Resolve o problema da mochila com limites de vagas e orçamento. Para cada número de
+    /// compras, retém o melhor lucro por custo e combina o resultado com os pacotes em estoque que
+    /// ainda cabem.</summary>
     private static IEnumerable<AgricultureCrop> BestProfit(Option[] offers, int budget, int slots)
     {
         var free = offers.OrderByDescending(o => o.Revenue)
@@ -211,6 +220,7 @@ public static partial class AgriculturePlanner
         Choice best = new(null, 0, null);
         int used = 0, bonus = free.Sum(o => o.Revenue);
         int bestTotal = bonus;
+        // Cada camada representa um número exato de compras. A chave é o gasto acumulado em G.
         var layer = new Dictionary<int, Choice> { [0] = best };
         for (int count = 1; count <= slots && layer.Count > 0; count++)
         {
@@ -240,9 +250,14 @@ public static partial class AgriculturePlanner
 /// <summary>Cada edição concluída é uma operação reversível, inclusive mover e refazer um canteiro.</summary>
 public sealed class AgricultureEditor(AgricultureLayout layout)
 {
+    /// <summary>Plano em edição. Trate os vetores como imutáveis, pois o histórico retém
+    /// referências aos planos anteriores.</summary>
     public AgricultureLayout Layout { get; private set; } = layout;
     private readonly List<AgricultureLayout> undo = [], redo = [];
+    /// <summary>Indica se há uma versão anterior à edição atual.</summary>
     public bool CanUndo => undo.Count != 0;
+    /// <summary>Indica se uma edição desfeita pode ser restaurada antes de uma nova
+    /// alteração.</summary>
     public bool CanRedo => redo.Count != 0;
 
     /// <summary>Registra uma edição completa no histórico de até 100 passos e invalida o caminho de
@@ -265,9 +280,14 @@ public sealed class AgricultureEditor(AgricultureLayout layout)
         Layout = from[^1];
         from.RemoveAt(from.Count - 1);
     }
+    /// <summary>Recua uma edição quando possível, preservando a versão atual para
+    /// refazer.</summary>
     public void Undo() => Restore(undo, redo);
+    /// <summary>Recupera a última edição desfeita se ainda estiver disponível.</summary>
     public void Redo() => Restore(redo, undo);
 
+    /// <summary>Procura a célula entre as mudas plantadas. Uma abertura na máscara não pertence ao
+    /// canteiro.</summary>
     public AgricultureBed? At(int cell) => Array.Find(Layout.Beds, b => b.Cells().Contains(cell));
 
     /// <summary>Insere ou move um canteiro como uma única operação protegida. O espaço liberado fica

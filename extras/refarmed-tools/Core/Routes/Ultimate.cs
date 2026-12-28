@@ -1,12 +1,17 @@
 namespace Refarmed.Tools;
 
+// O calendário editorial de Ultimate termina no outono. Tarefas posteriores vêm do
+// planejamento adaptativo.
 public static partial class JourneyRoutes
 {
+    // As etapas 281b, 535 e 707 reaproveitam as instruções, preservando os dias de contratação de
+    // cada estação.
     private const string Helpers = "Pedir uma semana de colheita aos duendes";
     private const string Flour = "Reserve sete farinhas, uma para cada ajudante. Confira a disponibilidade e solicite a colheita por uma semana. ";
 
     /// <summary>Organiza as três primeiras estações do roteiro Ultimate. Os pedidos recorrentes aos duendes
     /// compartilham instruções, mas têm conclusões independentes.</summary>
+    /// <seealso href="https://harvestmoonbtn.com.br/detonado-ultimate">Roteiro de referência</seealso>
     private static void Ultimate(RouteBook b)
     {
         b.Season(1, 0, Livestock + "Coloque a produção à venda antes das 17h. Colete alimentos, confira a ração e separe duas Moondrops para Karen se passar pela vila. Deixe rega e limpeza para depois das entregas.");
@@ -37,6 +42,8 @@ public static partial class JourneyRoutes
         b.Day("263b", 11, "Levar três pepinos ao lago", "Separe os pepinos da colheita para conseguir a Mystic Berry com Kappa. Venda o restante.", "mystic>=1", true);
         b.Day("268", 13, "Comprar o primeiro lote de sementes", "Retire o regador e planeje 13.580 G para vinte pacotes de repolho, catorze de nabo, cinco de pepino e seis de batata. Se necessário, deixe dez repolhos para amanhã.");
         b.Day("270", 13, "Passar da mina aos canteiros", "Plante os pepinos e as batatas perto do galinheiro. Priorize os cultivos, a rega e a madeira no tempo livre.", at: 1020);
+        // Os lotes 275 e 281c têm metas por noite. O planejador distingue cada semeadura pelo sufixo
+        // do dia.
         b.Repeat("275", [13,14], "Semear dez repolhos e sete nabos", "Divida os primeiros vinte pacotes de repolho e catorze de nabo em duas noites. Regue cada lote.", at: 1020);
         b.Day("275b", 14, "Guardar 12.000 G para amanhã", "A reserva deve cobrir o novo lote de repolhos e os gastos com os ajudantes.", "money>=12000");
         b.Day("281a", 15, "Comprar vinte pacotes de repolho", "Separe 10.000 G para a segunda leva e aproveite a ida à vila para contratar ajuda.");
@@ -61,6 +68,7 @@ public static partial class JourneyRoutes
 
         b.Season(1, 1, Livestock + Fieldwork + "Priorize as vendas antes das 17h. Confira os utensílios da TV e acompanhe as vendas de verão para liberar abóbora.");
         b.Day("503", 1, "Tentar a fruta da natação", "Depois dos animais e da coleta, vá à praia. A vitória faz parte das metas do roteiro.", spoiler: true);
+        // O lote antecipado não entra nessas três metas de dez pacotes por dia.
         b.Repeat("509a", [1,2,3], "Plantar mais dez pacotes de abacaxi", "Complete os quarenta pacotes contando a leva antecipada. Se ela não foi possível, redistribua os que sobraram.");
         b.Day("509b", 2, "Plantar milho, tomate e cebola", "Com 3.600 G compre quatro pacotes de milho, três de tomate e doze de cebola. Na área do futuro pasto plante apenas cebola.");
         b.Window("514", 3, 5, "Separar 2.500 G para a frigideira", "Reforce a renda na mina se as vendas não bastarem.", "money>=2500");
@@ -83,6 +91,8 @@ public static partial class JourneyRoutes
         b.Day("658", 30, "Conferir o balanço de verão", "A projeção usa 372.320 G de entradas, 137.950 G em despesas e saldo de 234.370 G. Revise o caixa e as sementes de outono.");
 
         b.Season(1, 2, Livestock + Fieldwork + "Ajude os duendes antes das 17h. À noite, pesque no lago da montanha para alcançar cinquenta peixes no tanque.");
+        // A soma dos lotes de 702 define o limite inicial sugerido pelo editor para o primeiro dia do
+        // outono.
         b.Day("702", 1, "Semear os lotes do outono", "Planeje 16.080 G para quarenta pacotes de batata-doce, cinco de berinjela, doze de cenoura e quatro de pimentão. Use a antiga área das flores para a cenoura.");
         b.Repeat("707", [8,17,26], Helpers, Flour + "Confira a coincidência com os lotes de batata-doce.");
         b.Day("713", 10, "Encomendar o forno", "O roteiro chama o utensílio de micro-ondas. Confira a oferta de 5.000 G na TV.");

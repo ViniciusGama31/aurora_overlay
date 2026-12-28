@@ -12,8 +12,11 @@ internal static partial class JourneyBook
 
     // O relógio de 00h a 05h59 ainda pertence ao fim da jornada anterior.
     // O agendamento informa a oportunidade, nunca confirma participação.
+    /// <summary>Catálogo de eventos. Os horários usam minutos desde a meia-noite. Somente as fichas com
+    /// Scheduled ativo entram na agenda quando a data corresponde à janela do evento.</summary>
     internal static IReadOnlyList<JourneyEvent> Events { get; } =
     [
+        // O prefixo festival- também sinaliza os dias a evitar no reagendamento de compras.
         new("festival-0-01", "", "Ano-Novo", "Praça ou hospedaria",
             "A partir do segundo ano.", "Há duas comemorações simultâneas.",
             "Escolha entre os grupos da praça e da hospedaria.", "Escolher uma festa impede passar a noite na outra.", 0, 1, 1, 1080, 1190, Festivals, Scheduled: true),
@@ -70,6 +73,8 @@ internal static partial class JourneyBook
             "Vá ao pico depois da meia-noite.", "A celebração encerra o ano.", 3, 30, 30, 0, 290, Festivals, Scheduled: true),
 
         // Encontros pessoais
+        // Separe requisitos, história, respostas e consequências para respeitar a revelação gradual na
+        // interface.
         new("karen-1", "Karen", "Primeira conversa", "Supermercado",
             "Primeira visita com Karen no local.", "Duke pretende deixar uma compra na conta.",
             "Peça que ele pague.", "O guia indica ganho de 2.000 pontos com Karen.",
@@ -136,6 +141,7 @@ internal static partial class JourneyBook
             -1, -1, -1, -1, -1, Scenes),
 
         // Rotas de outros casais
+        // O campo Person identifica a pretendente ligada ao evento e permite revisar o ramo rival.
         new("rival-karen-1", "Karen", "Encontro na vila I", "Área da igreja",
             "Primeira passagem diurna pelo exterior.", "Rick e Karen recordam a infância.",
             "Observe a conversa.", "A cena pertence à rota de Rick e Karen.",
@@ -238,6 +244,8 @@ internal static partial class JourneyBook
             1, -1, -1, -1, -1, Rivals),
 
         // Prazos e oportunidades
+        // Uma janela de dias admite várias datas candidatas. O texto da ficha ainda contém os
+        // requisitos da cena.
         new("tour", "Thomas", "Conhecer a vila", "Fazenda",
             "Primeiro dia de trabalho, na saída da casa.", "O prefeito apresenta a região.",
             "Aceite se quiser conhecer os locais.", "O passeio ocupa o começo da manhã.",
@@ -470,6 +478,7 @@ internal static partial class JourneyBook
             -1, -1, -1, -1, -1, Scenes),
 
         // Coleção de frutas
+        // A contagem de frutas por si só não identifica a origem. Mantenha uma chave por oportunidade.
         new("berry-cedar", "", "Fruta do cedro", "Pico da montanha",
             "Leve um machado até o cedro isolado.", "A árvore pede que você pare.",
             "Poupe a árvore.", "Pode render uma Power Berry.",
@@ -510,6 +519,7 @@ internal static partial class JourneyBook
             "Avance nas compras pela TV. Reserve 5.000 G para a última oferta de item.", "O programa oferece uma Power Berry.",
             "Confira o programa e use o telefone da hospedaria para comprar.", "A compra exige aguardar a entrega.",
             -1, -1, -1, -1, -1, Berries),
+        // A fruta do Kappa tem indicador próprio, independente do total de Power Berries.
         new("berry-kappa", "", "Oferendas no lago", "Lago da montanha",
             "Primavera, depois do meio-dia, sem chuva ou festival. Leve três pepinos.", "Kappa responde às oferendas no lago.",
             "Lance perto do tronco e confirme a aparição a cada tentativa.", "A Mystic Berry tem efeito próprio e não entra no contador das dez Power Berries.",

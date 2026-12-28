@@ -5,17 +5,21 @@ using System.Windows.Media;
 
 namespace Refarmed.Tools.Cheats;
 
-// Mapa esquemático da fazenda com a mesma projeção para a miniatura, para a ampliação e para o clique.
-/// <summary>Projection of the outdoor field and courtyard. No screenshot or game texture is needed.</summary>
+/// <summary>Desenha o terreno e o pátio com uma projeção comum à miniatura, à ampliação e aos cliques.</summary>
 internal sealed class FarmBoard(bool small) : FrameworkElement
 {
+    /// <summary>Camadas combináveis do mapa. O jogador e os edifícios permanecem como referências fixas.</summary>
     [Flags] internal enum Layers { Animals=1, Planting=2, Objects=4, Basket=8, All=15 }
+    /// <summary>Máscara aplicada na próxima renderização da superfície.</summary>
     internal Layers VisibleLayers { get; set; }=Layers.All;
+    /// <summary>Devolve a chave do animal ou o índice da célula. O par nulo e −1 indica um clique fora do campo.</summary>
     internal Action<string?,int>? Pick;
+    /// <summary>Última leitura fornecida pelo painel. Uma leitura nula remove os marcadores dinâmicos.</summary>
     internal FarmSurvey? Sample { get; private set; }
     private string? selected;
     private int cell=-1;
     private readonly List<(Point At,List<FarmResident> Group)> targets=new();
+    /// <summary>Cria um pincel RGB imutável que pode ser reutilizado em todos os desenhos do mapa.</summary>
     private static SolidColorBrush Ink(uint hex)
     {
         var b=new SolidColorBrush(Color.FromRgb((byte)(hex>>16),(byte)(hex>>8),(byte)hex));
@@ -31,11 +35,16 @@ internal sealed class FarmBoard(bool small) : FrameworkElement
     private static readonly Brush Timber=Ink(0x83432b), Thatch=Ink(0xe69a4e), Leaf=Ink(0x396046);
     private static readonly Pen Boundary=new(TileStripe,1), Glint=new(Sunlight,1.5);
     private static readonly Pen Frame=new(Brown,1.3), Light=new(Ivory,1.5), Ring=new(Gold,2.5);
+    // Cada posição corresponde ao valor numérico de GroundCover. Atualize a paleta ao ampliar o enum.
     private static readonly Brush[] Paint=new uint[]{0x9d8871,0xe2bb79,0x973e1f,0x226f97,0x5c803d,0xffde48,
         0x71983d,0x1c643e,0x687335,0x75503b,0x827968,0x56595b,0x633620,0x905522,0x942912}.Select(Ink).ToArray();
     private static readonly Typeface Face=new(new FontFamily("Segoe UI"),FontStyles.Normal,FontWeights.Bold,FontStretches.Normal);
+    // A grade de 45 × 25 começa na coluna 10 e na linha 13 da área de 60 × 43.
+    // As margens acomodam o pátio e os edifícios, inclusive fora da área cultivável.
     private const int Left=10, Top=13, WidthTiles=60, HeightTiles=43;
+    /// <summary>Escala uniforme que preserva o formato quadrado de cada célula.</summary>
     private double Step=> Math.Min(ActualWidth/WidthTiles,ActualHeight/HeightTiles);
+    /// <summary>Origem do campo no desenho centralizado, incluindo as margens do pátio.</summary>
     private Point Offset=>new((ActualWidth-WidthTiles*Step)/2+Left*Step,(ActualHeight-HeightTiles*Step)/2+Top*Step);
     /// <summary>Converte posições do terreno em coordenadas locais do controle.</summary>
     private Point Project(FarmPoint p)=>new(Offset.X+p.X*Step,Offset.Y+p.Y*Step);
@@ -65,16 +74,20 @@ internal sealed class FarmBoard(bool small) : FrameworkElement
             foreach(var target in targets.OrderBy(t=>(t.At-cursor).Length))
             {
                 if((cursor-target.At).Length>14) continue;
+                // Se a seleção anterior não pertencer ao grupo, FindIndex retorna −1 e o ciclo começa no primeiro.
                 int i=target.Group.FindIndex(a=>a.Key==selected);
                 Pick(target.Group[(i+1)%target.Group.Count].Key,-1);
                 return;
             }
         }
+        // Inverta a projeção antes de converter em inteiro. Truncar uma coordenada negativa
+        // logo fora do campo poderia selecionar a primeira linha ou coluna.
         var pos=(cursor-Offset)/Step;
         int id=pos.X is >=0 and <45 && pos.Y is >=0 and <25 ? (int)pos.X+45*(int)pos.Y : -1;
         Pick(null,id);
     }
 
+    /// <summary>Centraliza cada rótulo no marcador usando a densidade de pixels do monitor atual.</summary>
     private void Text(DrawingContext ctx,string value,Point at,double size,Brush brush)
     {
         var text=new FormattedText(value,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,
@@ -92,7 +105,7 @@ internal sealed class FarmBoard(bool small) : FrameworkElement
         dc.DrawRectangle(Earth,Frame,rect);
         if(!small)
         {
-            // Subtle bands make it possible to count plots without continuous grid lines.
+            // Faixas de três colunas destacam a largura de um canteiro sem desenhar uma grade densa.
             for(int col=0;col<45;col+=6)
                 dc.DrawRectangle(TileStripe,null,new Rect(o.X+col*s,o.Y,3*s,25*s));
             for(int row=3;row<25;row+=3)
@@ -170,6 +183,8 @@ internal sealed class FarmBoard(bool small) : FrameworkElement
         targets.Clear();
         if(Step<=0) return;
         var field=Sample?.Field?.Tiles;
+        // O terreno é a parte mais cara. Reaproveite o desenho congelado enquanto as células,
+        // as camadas e as dimensões permanecerem iguais, mesmo que os animais se movam.
         if(ground==null || painted!=VisibleLayers || dimensions!=RenderSize ||
            field!=tiles && (field==null || tiles==null || !field.AsSpan().SequenceEqual(tiles)))
         {
@@ -206,6 +221,7 @@ internal sealed class FarmBoard(bool small) : FrameworkElement
             var point=Project(location);
             point.X=Math.Clamp(point.X,radius,Math.Max(radius,ActualWidth-radius));
             point.Y=Math.Clamp(point.Y,radius,Math.Max(radius,ActualHeight-radius));
+            // Agrupe pelo diâmetro desenhado. A mesma posição em pixels orienta o clique e o marcador.
             int i=targets.FindIndex(t=>(t.At-point).Length<2*radius);
             if(i<0) targets.Add((point,[animal])); else targets[i].Group.Add(animal);
         }
@@ -213,6 +229,7 @@ internal sealed class FarmBoard(bool small) : FrameworkElement
         {
             var focus=animals.Find(a=>a.Key==selected);
             var animal=focus??animals[0];
+            // A opacidade reduzida e o relógio distinguem a última posição conhecida da leitura atual.
             if(animal.Historical) dc.PushOpacity(.68);
             dc.DrawEllipse(focus!=null?Roof:Pine,focus!=null?Ring:Light,p,radius,radius);
             if(!small)

@@ -1,15 +1,19 @@
 namespace Refarmed.Tools;
 
+// Expert acompanha o primeiro ano. A rotina sazonal é diária e as compras por janela têm uma
+// única confirmação.
 public static partial class JourneyRoutes
 {
     /// <summary>Organização diária do roteiro Expert. A primeira semeadura usa a chave 91b para vincular o
     /// lote de repolho ao planejador.</summary>
-    // https://harvestmoonbtn.com.br/detonado-expert
+    /// <seealso href="https://harvestmoonbtn.com.br/detonado-expert">Roteiro de referência</seealso>
     private static void Expert(RouteBook b)
     {
         b.Season(1, 0, Livestock + "Venda a colheita, ervas azuis e bambu. Busque bolsas de moedas na mina, recupere-se no banho, corte madeira e regue.");
         b.Day("91a", 2, "Financiar a primeira plantação", "Dispense o passeio e procure dinheiro na mina até reunir 2.000 G. Recupere energia nas fontes antes de prosseguir.");
         b.Day("91b", 2, "Semear quatro pacotes de repolho", "Compre as sementes com Won, plante e regue antes de dormir.");
+        // As metas 96a a 96h podem ocorrer em paralelo. Cada sufixo preserva uma conclusão
+        // independente.
         b.Window("96a", 3, 14, "Aumentar a área de repolho", "Some ao menos dez pacotes aos quatro iniciais. O panorama aponta 15 no total até o dia 16.");
         b.Window("96b", 3, 14, "Criar a primeira galinha", "Separe os primeiros ganhos para a granja antes de concluir o plantio.", "chickens>=1");
         b.Window("96c", 3, 15, "Encomendar o machado de cobre", "Treine a ferramenta e separe cobre e dinheiro antes da colheita.", "tool:axe>=1");
@@ -33,6 +37,8 @@ public static partial class JourneyRoutes
         b.Window("451a", 9, 21, "Obter a mochila maior", "Se o saldo ainda não bastar, aproveite a primeira colheita de abacaxi.", "bag>=2");
         b.Window("451b", 9, 21, "Comprar o cesto", "O cesto ajuda a recolher a grande safra de abacaxi.", "basket>=1");
         b.Window("451c", 9, 21, "Elevar o machado a mystrile", "Assim que houver saldo, leve o machado treinado à ferraria.", "tool:axe>=4");
+        // As vendas seguem as duas safras. A expansão e a compra do rebanho têm janelas próprias após
+        // a primeira.
         b.Repeat("abacaxi", [22,28], "Vender os abacaxis", "Confira a maturação e envie os frutos no cesto. Priorize melhorias ainda pendentes.");
         b.Window("206a", 22, 23, "Ampliar a casa", "O resumo sugere o dia 22 e o texto usa os lucros no dia seguinte. Libere a cozinha.", "house>=1");
         b.Window("206b", 22, 23, "Estabelecer o primeiro rebanho", "Tente chegar a cinco vacas. Plante um pacote de capim para cada animal.", "cows>=5");
@@ -56,6 +62,8 @@ public static partial class JourneyRoutes
         b.Day("246", 30, "Guardar 40.000 G", "O guia estima 150 mil G no outono. Preserve o orçamento das máquinas e ferramentas.", "money>=40000");
 
         b.Season(1, 3, Winter);
+        // As três encomendas do inverno são comuns a outros roteiros e recebem o prefixo de cada
+        // livro.
         FirstWinterMachines(b);
         b.Day("382", 1, "Buscar as frutas do inverno", "Procure duas na mina do lago e comece a pescar no oceano para a terceira. Reúna adamantitas durante a escavação.", spoiler: true);
         b.Window("359", 1, 30, "Conferir a quarta fruta e a cozinha", "A estação prevê quatro frutas. Confira o que ainda falta, inclusive nas ofertas de TV, e conclua a compra de utensílios.", spoiler: true);

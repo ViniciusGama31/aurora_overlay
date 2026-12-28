@@ -3,6 +3,7 @@
   <!-- Os dois executáveis adaptam a escala ao mover a janela entre telas. -->
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
+      <!-- A geometria Win32 usa pixels físicos. O WPF recalcula a escala por monitor. -->
       <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
     </windowsSettings>
   </application>

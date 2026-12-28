@@ -14,6 +14,8 @@ internal static class AgricultureChecks
             if (!ok) throw new InvalidOperationException("Planejamento agrícola · " + label);
             checks++;
         }
+        // Comece com a grade livre e o mesmo orçamento para todas as estratégias. A data é um índice
+        // iniciado em zero.
         var first = new AgricultureInput(Guid.NewGuid().ToString("N"), "campo", 0, 10000, false, false, 1,
             Enumerable.Repeat(true, Size).ToArray());
         var defaults = AgricultureLayout.Empty;
@@ -27,6 +29,7 @@ internal static class AgricultureChecks
             Require(Evaluate(input, layout).Valid && layout.Beds.Length > 0 && layout.Beds.All(b =>
                 Crop(b.Seed).Season == input.Season && b.Count == 8 && !b.Locked), $"{strategy} · {date}");
         }
+        // O nabo de referência ocupa oito células e exige quatro regas por célula antes da colheita no dia 5.
         var one = defaults with { MaxBeds = 1, Strategy = AgricultureStrategy.Profit };
         var patch = new AgricultureBed(0, 0x22, AgricultureBed.Open, false);
         var turnip = one with { Beds = [patch] };
@@ -40,6 +43,7 @@ internal static class AgricultureChecks
         Require(Calculate(first with { Money = 119 }, one, AgricultureStrategy.Profit).Beds.Length == 0, "saldo insuficiente");
         Require(Calculate(first with { Money = 620 }, one with { CashReserve = 500 }, AgricultureStrategy.Profit)
             .Beds.Single().Seed == 0x22, "reserva financeira");
+        // Separe o requisito de compra do direito de usar um pacote de sementes já disponível.
         var free = first with { Money = 0, Seeds = new Dictionary<int, int> { [0x25] = 1 } };
         Require(Calculate(free, defaults, AgricultureStrategy.Profit).Beds.Single().Seed == 0x25, "não comprar semente bloqueada");
         var strawberry = one with { Beds = [patch with { Seed = 0x25 }] };
@@ -49,12 +53,14 @@ internal static class AgricultureChecks
             { [0x22] = 100, [0x23] = 100, [0x24] = 100, [0x26] = 100 } }, strawberry).Valid, "quatro culturas vendidas");
         Require(Evaluate(first with { Date = 60 }, one with { Beds = [patch with { Seed = 0x2E }] }) is
             { First: 6, Last: 30, Harvests: 72 }, "batata-doce sem atravessar a estação");
+        // Sem a opção de atravessar plantas, o centro ocupado de uma grade 3 × 3 pode impedir o acesso.
         Require(Calculate(first with { CropWalk = true }, one, AgricultureStrategy.Profit).Beds.Single().Count == 9,
             "passar pela lavoura");
         Require(!Evaluate(first, one with { Beds = [patch with { Mask = AgricultureBed.Full }] }).Valid,
             "muda central sem passagem no cultivo");
         Require(Calculate(first with { Date = 29 }, defaults, AgricultureStrategy.Profit).Beds.Length == 0,
             "sem previsão de colheita se plantar no último dia");
+        // Duas plantações e uma passagem manuais devem sobreviver a qualquer estratégia de preenchimento.
         var summer = first with { Date = 31, Route = "Expert", Money = 8400 };
         var tomatoes = new AgricultureEditor(defaults with { MaxBeds = 12 });
         tomatoes.Put(0, 0x27, AgricultureBed.Open);
@@ -71,6 +77,8 @@ internal static class AgricultureChecks
         var summerPlan = Calculate(summer, tomatoes.Layout, AgricultureStrategy.Journey);
         Require(tomatoes.Layout == beforeCompare && summerPlan.Beds.Count(b => b.Seed == 0x2B) == 8 &&
             Evaluate(summer, summerPlan).Cost == 8400, "dez espaços, orçamento para oito abacaxis após proteger dois tomates");
+        // Mude uma condição por vez entre o cálculo e a publicação. Uma prévia antiga não serve de
+        // autorização.
         var shortCash = summer with { Money = 399 };
         var overlap = summer with { Available = summer.Available.ToArray() };
         overlap.Available[0] = false;
@@ -85,6 +93,7 @@ internal static class AgricultureChecks
         tomatoes.Redo();
         Require(!Evaluate(shortCash, tomatoes.Layout).Valid && tomatoes.Layout.Corridors.Contains(8),
             "refazer recálculo preserva o corredor");
+        // Três linhas de 36 células acomodam doze quadrados 3 × 3, abaixo da quantidade pedida no roteiro.
         var limited = summer with { Money = 30000, CropWalk = true, Available = new bool[Size] };
         for (int y = 0; y < 3; y++) Array.Fill(limited.Available, true, y * FarmOverlay.Columns, 36);
         var itinerary = Calculate(limited, StartingLayout(limited), AgricultureStrategy.Journey);
@@ -94,10 +103,14 @@ internal static class AgricultureChecks
         var two = one with { MaxBeds = 2 };
         var budget = first with { Money = 650 };
         var optimal = Calculate(budget, two, AgricultureStrategy.Profit);
+        // Enumere as combinações de duas culturas para conferir o ótimo financeiro sem repetir o
+        // algoritmo de busca.
         var feasible = from a in Crops.Take(5) from b in Crops.Take(5)
                        let result = Evaluate(budget, two with { Beds = [patch with { Seed = a.Seed }, patch with { Origin = 4, Seed = b.Seed }] })
                        where result.Valid select result.Profit;
         Require(Evaluate(budget, optimal).Profit == feasible.Max(), "lucro máximo conferido por enumeração");
+        // Uma operação manual depois de desfazer cria outra sequência de edição e invalida a antiga
+        // opção de refazer.
         var editor = new AgricultureEditor(defaults);
         editor.Put(0, 0x22, AgricultureBed.Open);
         var original = editor.Layout;
@@ -121,6 +134,7 @@ internal static class AgricultureChecks
         var locked = one with { Beds = [patch with { Locked = true }] };
         Require(Calculate(changed, locked, AgricultureStrategy.Effort).Beds.Single().Locked &&
             !Evaluate(changed, locked).Valid, "conflito com o campo preserva manual e bloqueia publicação");
+        // Redirecione o armazenamento global durante o teste. O bloco finally restaura o destino anterior.
         var originalStorage = Storage;
         Storage = Path.Combine(Path.GetTempPath(), "aurora-agricultura-" + Guid.NewGuid().ToString("N"));
         try

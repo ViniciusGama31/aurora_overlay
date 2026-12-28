@@ -15,6 +15,7 @@ internal static class Native
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     internal struct Rect { internal int Left, Top, Right, Bottom; }
+    /// <summary>Posição em pixels usada para converter a origem da área cliente em coordenadas da tela.</summary>
     [StructLayout(LayoutKind.Sequential)]
     internal struct Point { internal int X, Y; }
 
@@ -67,6 +68,7 @@ internal static class Native
         }
     }
 
+    /// <summary>Mantém separados o retângulo total do monitor e a área livre da barra de tarefas.</summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct MonitorInfo { internal uint Size; internal Rect Monitor, Work; internal uint Flags; }
 
@@ -88,12 +90,14 @@ internal static class Native
         return found && bounds.Right > bounds.Left && bounds.Bottom > bounds.Top;
     }
 
+    /// <summary>Usa o monitor mais próximo se a janela estiver temporariamente fora das telas disponíveis.</summary>
     private static bool TryGetMonitorInfo(nint window, out MonitorInfo info)
     {
         info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
         return GetMonitorInfo(MonitorFromWindow(window, 2), ref info);
     }
 
+    /// <summary>Campos do evento de teclado usados ao solicitar pausa ou alternância de tela pelo port.</summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct KeyboardInput
     {
@@ -102,7 +106,9 @@ internal static class Native
         internal nint Extra;
     }
 
-    // sizeof(INPUT) is 40 on Windows x64 because its union also contains MOUSEINPUT.
+    // No Windows x64, a união de INPUT também comporta MOUSEINPUT. O tamanho total de 40 bytes
+    // precisa ser preservado mesmo quando o único membro preenchido é o teclado.
+    /// <summary>Estrutura de entrada Win32 com o deslocamento da união exigido no Windows x64.</summary>
     [StructLayout(LayoutKind.Explicit, Size = 40)]
     private struct Input
     {
@@ -110,7 +116,9 @@ internal static class Native
         [FieldOffset(8)] internal KeyboardInput Keyboard;
     }
 
+    /// <summary>Solicita ao port a alternância do painel nativo. O estado efetivo precisa ser relido.</summary>
     internal static bool SendF7(nint window) => SendScan(window, 0x41);
+    /// <summary>Solicita a alternância de tela cheia para a janela do jogo em primeiro plano.</summary>
     internal static bool SendF11(nint window) => SendScan(window, 0x57);
 
     /// <summary>
@@ -156,7 +164,7 @@ internal static class Native
     internal static void MakePassiveOverlay(nint window)
     {
         const int extendedStyle = -20;
-        const int passive = 0x00000020 | 0x00000080 | 0x08000000; // transparent, tool window, no activate
+        const int passive = 0x00000020 | 0x00000080 | 0x08000000; // WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
         _ = SetWindowLongPtr(window, extendedStyle, GetWindowLongPtr(window, extendedStyle) | passive);
     }
 
@@ -169,11 +177,13 @@ internal static class Native
             GetWindowLongPtr(window, extendedStyle) | noActivate);
     }
 
+    /// <summary>Guarda o estilo nativo que deve ser restaurado ao desfazer o encaixe.</summary>
     internal static nint WindowStyle(nint window) => GetWindowLongPtr(window, -16);
+    /// <summary>Pede ao Windows que recalcule a moldura, preservando posição, tamanho e ativação.</summary>
     internal static void ChangeWindowStyle(nint window, nint style)
     {
         _ = SetWindowLongPtr(window, -16, style);
-        _ = SetWindowPos(window, 0, 0, 0, 0, 0, 0x0037); // FRAMECHANGED without moving, resizing or activating
+        _ = SetWindowPos(window, 0, 0, 0, 0, 0, 0x0037); // Recalcula a moldura sem mover, redimensionar ou ativar.
     }
     /// <summary>
     /// Compara o retângulo real com o monitor inteiro para confirmar a transição de tela cheia.
@@ -185,9 +195,12 @@ internal static class Native
         return rect.Left == monitor.Left && rect.Top == monitor.Top &&
             rect.Right == monitor.Right && rect.Bottom == monitor.Bottom;
     }
+    /// <summary>Obtém os limites externos da janela em coordenadas da tela, incluindo a moldura.</summary>
     [DllImport("user32.dll")] internal static extern bool GetWindowRect(nint window, out Rect rect);
+    /// <summary>Permite descartar referências a janelas que deixaram de existir durante uma transição.</summary>
     [DllImport("user32.dll")] internal static extern bool IsWindow(nint window);
 
+    /// <summary>Impede a retomada pelo F7 enquanto o jogador ainda mantém Esc pressionado.</summary>
     internal static bool EscapeHeld => GetAsyncKeyState(0x1B) < 0;
 
     /// <summary>
@@ -195,6 +208,7 @@ internal static class Native
     /// </summary>
     internal sealed class EscapeGesture
     {
+        /// <summary>Janela que recebeu o início do gesto ou zero quando Esc está livre.</summary>
         internal nint Owner { get; private set; }
 
         /// <summary>Ignora uma soltura isolada e produz um único encerramento por gesto completo.</summary>
@@ -216,40 +230,99 @@ internal static class Native
         }
     }
 
+    /// <summary>Indica qual janela pode receber comandos de teclado neste instante.</summary>
     [DllImport("user32.dll")] internal static extern nint GetForegroundWindow();
+    /// <summary>Permite percorrer a cadeia de proprietários para reconhecer diálogos do painel.</summary>
     [DllImport("user32.dll")] private static extern nint GetWindow(nint window, uint command);
+    /// <summary>Solicita a devolução do foco. O Windows pode recusar essa transição.</summary>
     [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(nint window);
+    /// <summary>Resolve a instância do jogo a partir da janela antes de abrir uma sessão.</summary>
     [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(nint window, out uint process);
+    /// <summary>Mede a área interna disponível para alinhar o painel ao conteúdo do jogo.</summary>
     [DllImport("user32.dll")] internal static extern bool GetClientRect(nint window, out Rect rect);
+    /// <summary>Converte a origem local em coordenadas da área de trabalho entre monitores.</summary>
     [DllImport("user32.dll")] internal static extern bool ClientToScreen(nint window, ref Point point);
+    /// <summary>Detecta a minimização para ocultar painéis que ficariam sem o jogo ao fundo.</summary>
     [DllImport("user32.dll")] internal static extern bool IsIconic(nint window);
+    /// <summary>Fornece a escala efetiva da janela usada no dimensionamento dos controles.</summary>
     [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(nint window);
+    /// <summary>Seleciona o monitor de referência ao recalcular o encaixe da janela.</summary>
     [DllImport("user32.dll")] private static extern nint MonitorFromWindow(nint window, uint flags);
+    /// <summary>Consulta os limites do monitor e a área reservada aos aplicativos.</summary>
     [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+    /// <summary>Aplica posição, tamanho e ordem visual conforme as opções de ativação do chamador.</summary>
     [DllImport("user32.dll")] internal static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+    /// <summary>Consulta os estilos atuais para preservar as opções alheias ao encaixe.</summary>
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern nint GetWindowLongPtr(nint window, int index);
+    /// <summary>Aplica o estilo calculado ou restaura a configuração anterior da janela.</summary>
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern nint SetWindowLongPtr(nint window, int index, nint value);
+    /// <summary>Obtém o título para a busca preliminar de uma janela candidata do port.</summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(nint window, StringBuilder buffer, int length);
+    /// <summary>Retorna quantos eventos do par de pressão e soltura o Windows aceitou.</summary>
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, Input[] inputs, int size);
+    /// <summary>O bit de sinal permite testar os modificadores pressionados no instante do gesto.</summary>
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+    /// <summary>Obtém o módulo do aplicativo para o registro do callback de teclado.</summary>
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern nint GetModuleHandle(string? module);
+    /// <summary>Cria uma visão descartável dos módulos para a consulta alternativa da instalação.</summary>
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern SafeFileHandle CreateToolhelp32Snapshot(uint flags, uint processId);
+    /// <summary>Inicia a enumeração que compara os caminhos completos dos módulos do processo.</summary>
     [DllImport("kernel32.dll", EntryPoint = "Module32FirstW", SetLastError = true)]
     private static extern bool Module32First(SafeFileHandle snapshot, ref ModuleEntry entry);
+    /// <summary>Avança na enumeração. O erro final distingue fim da lista de uma consulta interrompida.</summary>
     [DllImport("kernel32.dll", EntryPoint = "Module32NextW", SetLastError = true)]
     private static extern bool Module32Next(SafeFileHandle snapshot, ref ModuleEntry entry);
 
     /// <summary>Ações do painel identificadas independentemente das teclas escolhidas pelo jogador.</summary>
-    internal enum Shortcut { None, Cheats, MineMap, Presents, Strategies, VillagerSearch, VillagerCard, FarmOverlay, Integrated, Journey, DisplayMode }
+    internal enum Shortcut
+    {
+        /// <summary>Nenhum atalho aplicável ao gesto.</summary>
+        None,
+        /// <summary>Abre ou fecha o catálogo de comandos.</summary>
+        Cheats,
+        /// <summary>Alterna o mapa da mina sem solicitar um novo sorteio.</summary>
+        MineMap,
+        /// <summary>Abre a consulta de presentes.</summary>
+        Presents,
+        /// <summary>Abre a seção de estratégias do guia.</summary>
+        Strategies,
+        /// <summary>Permite escolher o morador a acompanhar.</summary>
+        VillagerSearch,
+        /// <summary>Alterna a exibição do acompanhamento de moradores.</summary>
+        VillagerCard,
+        /// <summary>Alterna a consulta do terreno externo.</summary>
+        FarmOverlay,
+        /// <summary>Controla o encaixe da janela do jogo no Aurora.</summary>
+        Integrated,
+        /// <summary>Leva à Jornada durante o uso integrado.</summary>
+        Journey,
+        /// <summary>Alterna a disposição do painel entre monitores.</summary>
+        DisplayMode
+    }
     /// <summary>
     /// Combina os modificadores e distingue explicitamente os lados esquerdo e direito de Ctrl.
     /// </summary>
     [Flags]
-    internal enum ShortcutModifiers { None = 0, LeftControl = 1, RightControl = 2, Shift = 4, Alt = 8 }
+    internal enum ShortcutModifiers
+    {
+        /// <summary>Tecla principal sem modificadores.</summary>
+        None = 0,
+        /// <summary>Exige especificamente o Ctrl da esquerda.</summary>
+        LeftControl = 1,
+        /// <summary>Exige especificamente o Ctrl da direita.</summary>
+        RightControl = 2,
+        /// <summary>Aceita Shift de qualquer lado.</summary>
+        Shift = 4,
+        /// <summary>Aceita Alt de qualquer lado.</summary>
+        Alt = 8
+    }
     /// <summary>Representação persistível de uma tecla virtual do Windows e dos modificadores exigidos.</summary>
     internal sealed record KeyChord(int Key, ShortcutModifiers Modifiers)
     {
+        // Esc fecha painéis e F7 controla a pausa do port. Reservar também os modificadores
+        // evita que a própria pressão de Ctrl dispare uma ação antes da tecla principal.
+        /// <summary>Reserva as teclas do sistema e do painel e rejeita combinações com bits desconhecidos.</summary>
         internal bool Valid => Key is > 0 and < 0xFF and not (0x1B or 0x76 or 0x10 or 0x11 or 0x12 or
             0x5B or 0x5C or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5) &&
             ((int)Modifiers & ~15) == 0;
@@ -283,6 +356,7 @@ internal static class Native
     /// </summary>
     internal sealed class Hotkey : IDisposable
     {
+        /// <summary>Assinatura nativa do callback mantido vivo durante o registro de atalhos.</summary>
         private delegate nint HookProc(int code, nint message, nint data);
         private readonly HookProc callback;
         private readonly Func<nint, Shortcut, bool> accepts;
@@ -294,6 +368,7 @@ internal static class Native
         private readonly Func<IReadOnlyDictionary<Shortcut, KeyChord>> shortcuts;
         private readonly EscapeGesture escape = new();
 
+        /// <summary>Registra uma única escuta de teclado. As combinações vigentes são consultadas a cada gesto.</summary>
         internal Hotkey(Func<nint, Shortcut, bool> accepts, Action<nint, Shortcut> pressed,
             Func<nint, nint> escapePanel, Action<nint> escapeReleased,
             Func<IReadOnlyDictionary<Shortcut, KeyChord>> shortcuts)
@@ -303,6 +378,7 @@ internal static class Native
             this.escapePanel = escapePanel;
             this.escapeReleased = escapeReleased;
             this.shortcuts = shortcuts;
+            // Mantenha uma referência forte ao delegate enquanto o Windows puder chamar a função.
             callback = OnKey;
             hook = SetWindowsHookEx(13, callback, GetModuleHandle(null), 0);
             if (hook == 0)
@@ -330,6 +406,8 @@ internal static class Native
             {
                 int key = Marshal.ReadInt32(data);
                 bool up = message == 0x101 || message == 0x105;
+                // Depois de aceitar uma tecla, consuma também suas repetições e a soltura. Trocar de
+                // aba com a tecla pressionada não deve disparar o mesmo comando outra vez.
                 if (consumingKey != 0 && key == consumingKey)
                 {
                     if (up)
@@ -344,6 +422,7 @@ internal static class Native
                     if (GetAsyncKeyState(0xA3) < 0) modifiers |= ShortcutModifiers.RightControl;
                     if (GetAsyncKeyState(0x10) < 0) modifiers |= ShortcutModifiers.Shift;
                     if (GetAsyncKeyState(0x12) < 0) modifiers |= ShortcutModifiers.Alt;
+                    // Preserve os atalhos do sistema mesmo quando a letra também estiver configurada no Aurora.
                     if (GetAsyncKeyState(0x5B) >= 0 && GetAsyncKeyState(0x5C) >= 0)
                         shortcut = ChooseShortcut(shortcuts(), key, modifiers);
                 }
@@ -361,11 +440,15 @@ internal static class Native
             return CallNextHookEx(hook, code, message, data);
         }
 
+        /// <summary>Encerra a escuta quando o launcher termina, independentemente do estado do jogo.</summary>
         public void Dispose() => UnhookWindowsHookEx(hook);
 
+        /// <summary>Registra a escuta que distingue modificadores e acompanha a soltura das teclas.</summary>
         [DllImport("user32.dll", SetLastError = true)]
         private static extern nint SetWindowsHookEx(int type, HookProc callback, nint module, uint thread);
+        /// <summary>Encaminha os gestos que o Aurora não aceitou no contexto atual.</summary>
         [DllImport("user32.dll")] private static extern nint CallNextHookEx(nint hook, int code, nint message, nint data);
+        /// <summary>Desfaz o registro de atalhos antes do encerramento do aplicativo.</summary>
         [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(nint hook);
     }
 }

@@ -9,7 +9,9 @@ namespace Refarmed.Tools.Cheats;
 internal sealed partial class GameSession
 {
     private readonly Guid journeySession = Guid.NewGuid();
+    /// <summary>Geração local da linha do tempo. Permite detectar o retorno a uma data já visitada.</summary>
     internal long JourneyRestores { get; private set; }
+    /// <summary>Identifica o título ou a demonstração para suspender a associação com a Jornada.</summary>
     internal bool JourneyAtTitle => Alive && (Read(0xB7E20, 4) == 12 || Demo);
 
     /// <summary>
@@ -18,6 +20,7 @@ internal sealed partial class GameSession
     private string JourneyKey((uint Serial, uint Area, uint Overlay) identity) =>
         $"{journeySession:N}/{JourneyRestores}/{identity.Serial}/{identity.Area}/{identity.Overlay}";
 
+    /// <summary>Obtém apenas os dados da Jornada, sem o custo adicional da busca de personagens.</summary>
     internal JourneySnapshot? ReadJourney() => ReadJourneyWithLocations(false,out _);
 
     /// <summary>
@@ -30,8 +33,8 @@ internal sealed partial class GameSession
         locations=null;
         if (!profile.CanUseJourney || !OverlayPlayable() || LocalCoop)
             return null;
-        // Establish the load serial before accepting a checklist entry, even if
-        // no live command has run since the game was started from a state.
+        // Registre a geração do estado antes de aceitar evidências do checklist, mesmo quando
+        // a partida foi iniciada a partir de um estado e ainda não recebeu comandos.
         ObserveTimeline(Frame);
 
         for (int retry = 0; retry < 2; retry++)
@@ -42,6 +45,8 @@ internal sealed partial class GameSession
             var sample = JourneyReading.Decode((address, size) => ReadBytes(ram + address, size),
                 JourneyKey(identity), farm, Options);
             var people=includeLocations && sample!=null ? ReadVillagers(VillagerOverlay.People) : null;
+            // Nunca combine locais de um quadro com horários de outro. A segunda tentativa refaz
+            // a amostra por inteiro e, se falhar, o chamador recebe ausência de dados.
             if (OverlayPlayable() && !LocalCoop && LiveIdentity() == identity && frame == Frame)
             {
                 locations=people;
@@ -87,8 +92,11 @@ internal static class JourneyReading
         .Select(index => Catalog.LiveFields.Single(field => field.Address == Slots + SlotSize * index &&
             field.Category == "Inventário")).ToArray();
 
+    /// <summary>Lê contadores e identificadores de 16 bits sem sinal em ordem little-endian.</summary>
     private static int U16(byte[] data, int offset) => BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(offset));
+    /// <summary>Preserva valores negativos nos campos de 16 bits com sinal.</summary>
     private static int I16(byte[] data, int offset) => BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(offset));
+    /// <summary>Lê valores de 32 bits, incluindo saldos e conjuntos de indicadores da fazenda.</summary>
     private static uint U32(byte[] data, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset));
 
     // A data, a capacidade e os registros completos participam tanto da prévia quanto
@@ -99,6 +107,7 @@ internal static class JourneyReading
     private sealed record Inventory(int Level, int Held, byte[] SlotsData, int[] Empty, string Token, bool Complete,
         Dictionary<int, int> Bag, Dictionary<int, int> Storage)
     {
+        /// <summary>O nível da mochila dobra a capacidade a cada melhoria, a partir de duas posições.</summary>
         internal int Capacity => 2 << Level;
     }
 
@@ -176,6 +185,8 @@ internal static class JourneyReading
         if (current.Empty.Length < ids.Count)
             throw new InvalidOperationException("Não há espaços livres suficientes para todos os presentes.");
 
+        // Reserve uma vaga distinta por presente, inclusive para itens repetidos. A lista local
+        // só é devolvida se todos os itens passarem pelas regras do catálogo.
         var writes = new List<GameWrite>(ids.Count);
         for (int i = 0; i < ids.Count; i++)
         {
@@ -330,14 +341,18 @@ internal static class JourneyReading
         int? berries = rawBerries <= 10 ? rawBerries : null;
         bool mystic = (U32(player, 0x6C) & 0x200) != 0;
         // menu/status_pages.c e runtime/fixes.c (farm_score_berries).
+        // A aritmética anulável propaga a falta de dados de receitas ou animais. Uma pontuação
+        // parcial poderia fazer o assistente recomendar tarefas que já foram concluídas.
         int? score = buildings * 2 + recipes / 8 + wifeBonus + childBonus + ReadAnimals(read, values, facts)
             + berries + (mystic ? 2 : 0);
 
         return new JourneySnapshot
         {
             Options = options,
-            // runtime/names.c. A mismatch blocks linking. A match alone cannot identify a diary.
+            // Os nomes do jogador e da fazenda ajudam a recusar um vínculo incompatível.
+            // Uma coincidência sozinha não identifica o diário de forma inequívoca.
             FarmToken = Convert.ToHexString(SHA256.HashData([..player.AsSpan(0,16),..estate.AsSpan(0x14,16)])),
+            // Ano e dia começam em zero no jogo e em um na interface. A estação continua sendo índice.
             Year = year + 1, Day = day + 1, Season = season, Weekday = weekday, Minute = minute,
             PlayerBirthdayDay = birthdayValid ? birthDay + 1 : -1,
             PlayerBirthdaySeason = birthdayValid ? birthSeason : -1,
