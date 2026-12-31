@@ -13,6 +13,7 @@
     <Compile Include="../Cheats/JourneyBook*.cs" LinkBase="Interface" />
     <Compile Include="../Cheats/JourneyReschedule.cs" LinkBase="Interface" />
     <Compile Include="../Cheats/JourneyRoutine.cs" LinkBase="Interface" />
+    <Compile Include="../Cheats/JourneyFaithful.cs" LinkBase="Interface" />
     <Compile Include="../Cheats/JourneyPlanner.cs" Link="Interface/JourneyPlanner.cs" />
     <Compile Include="../Cheats/LiveBatch.cs" Link="Compatibility/LiveBatch.cs" />
     <Compile Include="../Cheats/AuroraDisplays.cs" Link="Interface/AuroraDisplays.cs" />

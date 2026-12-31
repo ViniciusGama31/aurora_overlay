@@ -74,6 +74,14 @@ Os links abaixo são relativos a [extras/refarmed-tools](../extras/refarmed-tool
 
 As suítes da coluna final cobrem regras relacionadas. A execução real do Vulkan, o foco das janelas e a interação física com monitores exigem a [validação manual](testes.md#roteiro-de-aceitação-manual).
 
+### Acompanhar as decisões da versão 2.3
+
+| Pergunta | Onde procurar | Teste |
+|---|---|---|
+| Qual tarefa pertence a um detonado? | [FaithfulCatalog](../extras/refarmed-tools/Core/FaithfulCatalog.cs) reúne as listas de Normal, Expert, Master e Ultimate. Uma edição explícita autoriza reutilizar uma etapa adaptativa. | [Cobertura editorial](../extras/refarmed-tools/Checks/FaithfulCatalogChecks.cs) |
+| Quando uma leitura confirma a tarefa? | [JourneyFaithful](../extras/refarmed-tools/Cheats/JourneyFaithful.cs) produz as tarefas e o resumo usado em Hoje e no painel. [JourneyRouteProgress](../extras/refarmed-tools/Core/JourneyRouteProgress.cs) guarda as decisões de cada roteiro. | [Progresso e calendário](../extras/refarmed-tools/Checks/FaithfulJourneyChecks.cs) |
+| Como esconder uma ferramenta sem perder o acesso? | [VisualProfiles](../extras/refarmed-tools/Core/VisualProfiles.cs) define visibilidade, ordem e sincronização. [CompanionVisualProfiles](../extras/refarmed-tools/Cheats/CompanionVisualProfiles.cs) reúne a edição e a recuperação por Mais. | [Perfis e navegação](../extras/refarmed-tools/Checks/VisualProfileChecks.cs) |
+
 ## Documentação que acompanha o código
 
 Os comentários `///` aparecem ao consultar os símbolos no editor. Os blocos `//` explicam decisões locais, como a precedência de uma leitura do jogo sobre uma previsão. Em classes parciais, o resumo do tipo fica na declaração principal e o cabeçalho de cada parte indica a sua responsabilidade.

@@ -93,7 +93,7 @@ internal sealed partial class Companion : Window
     internal Companion(string? portPath)
     {
         port = portPath ?? DesktopUi.PortPath();
-        Title = "Aurora 2.2 · ReFarmed";
+        Title = "Aurora 2.3 · ReFarmed";
         Width = 568;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -159,6 +159,7 @@ internal sealed partial class Companion : Window
         LoadLiveBindings();
         RefreshShortcutHint();
         var guides = new WrapPanel();
+        guides.Children.Add(DesktopUi.Button("Personalizar interface", OpenOfflineAppearance));
         guides.Children.Add(DesktopUi.Button("Abrir Guia", OpenOfflineGuide));
         guides.Children.Add(DesktopUi.Button("Jornada offline", OpenOfflineJourney));
         guides.Children.Add(DesktopUi.Button("Editor de saves", LaunchSaveEditor));

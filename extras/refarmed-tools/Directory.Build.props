@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- Mantém versão, autoria e requisitos de compilação consistentes entre os projetos. -->
-    <Version>2.2.0</Version>
+    <Version>2.3.0</Version>
     <Product>Aurora</Product>
     <Authors>Vinícius Gama Brasilio</Authors>
     <RepositoryUrl>https://github.com/ViniciusGama31/aurora_overlay</RepositoryUrl>

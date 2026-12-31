@@ -125,6 +125,7 @@ internal sealed partial class Companion
     private void EnsureShell(bool dashboard)
     {
         bool first = integrated == null;
+        bool changedMode = dual != dashboard;
         if (integrated == null)
         {
             integrated = new IntegratedWindow(OpenIntegratedTab, ToggleIntegrated, LeaveIntegrated)
@@ -145,8 +146,8 @@ internal sealed partial class Companion
         SetVillagerHudSelection();
         integrated.SetAspect(ReadGameAspect());
         integratedClock24 = ReadGameClock24();
-        if (first) OpenInitialPage();
-        else FitToolMaps();
+        ApplyAppearance(first, changedMode);
+        if (!first) FitToolMaps();
         nextIntegratedRefresh = 0;
     }
 

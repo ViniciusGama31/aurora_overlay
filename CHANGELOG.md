@@ -2,6 +2,24 @@
 
 Os números seguem o formato maior.menor.correção. As versões de desenvolvimento anteriores à publicação no GitHub são identificadas separadamente.
 
+## [2.3.0](https://github.com/ViniciusGama31/aurora_overlay/releases/tag/v2.3.0) · Menus personalizáveis e Jornada fiel
+
+### Para quem joga
+
+- Personalize o painel com os modelos Essencial, Detonado, Relacionamentos, Fazendeiro e Completo. Reordene, oculte e fixe itens em 12 seções. O menu Mais recupera destinos guardados.
+- Mantenha uma organização em cada modo de tela, faça uma cópia avulsa ou sincronize os dois. Favoritos e teclas de atalho são independentes da aparência.
+- Escolha entre a Jornada adaptativa já conhecida e o modo Fiel ao detonado. Os quatro roteiros têm resumos locais, atividades recorrentes próprias, notas e balanço após o último dia.
+- Consulte pendências sem deslocar o calendário fiel. Ao trocar de modo, tarefas equivalentes mantêm as confirmações. Cada detonado guarda suas decisões dentro da Jornada da partida.
+- A tela de comparação recupera seus controles após uma interrupção de leitura. O painel descarta confirmações de tarefas antigas quando o dia, o roteiro ou a partida mudam.
+
+### Atualização
+
+Extraia o ZIP completo em uma pasta nova. Não copie arquivos do Aurora para a pasta do port. Históricos antigos começam em Adaptativa. Sem preferências visuais, o painel usa Completo. Antes de retornar a uma versão anterior, preserve uma cópia de `%LOCALAPPDATA%\RefarmedTools` com o Aurora fechado. A 2.2 desconhece os campos adicionados ao histórico na 2.3.
+
+### Cobertura e limites
+
+As 690 datas de Normal, Expert, Master e Ultimate incluem períodos de rotina e datas livres. As fichas são interpretações editoriais em português. Uma etapa prevista pode exigir uma confirmação manual. O roteiro não garante a maturação da safra ou o disparo de eventos no port. A compatibilidade de referência permanece ReFarmed 1.22 PT-BR, build `ac93bee1`, em partida solo.
+
 ## [2.2.0](https://github.com/ViniciusGama31/aurora_overlay/releases/tag/v2.2.0)
 
 Primeira distribuição independente no repositório do Aurora, baseada na 2.2 RC2.

@@ -364,7 +364,14 @@ internal sealed partial class Companion
         try
         {
             if (expanded)
+            {
                 await DockIntegrated();
+                if (pendingNavigation is { } tab)
+                {
+                    pendingNavigation = null;
+                    OpenIntegratedTab(tab);
+                }
+            }
             else
             {
                 integrated?.Hide();
@@ -471,6 +478,7 @@ internal sealed partial class Companion
         integrated = null;
         requestedDisplay = null;
         pendingNavigation = null;
+        appearanceDraft = null;
         originalMonitorId = null;
         panelCandidate = null;
         dual = movedGame = closeOnGameFocus = recoveringLayout = false;
@@ -533,7 +541,7 @@ internal sealed partial class Companion
             pendingNavigation = tab;
         else if (expanded)
         {
-            integratedTab = tab;
+            pendingNavigation = tab;
             ToggleIntegrated();
         }
         else

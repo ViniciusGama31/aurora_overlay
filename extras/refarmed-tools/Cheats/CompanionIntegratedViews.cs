@@ -54,6 +54,7 @@ internal sealed partial class Companion
         ManualNavigation();
         if (integrated is null)
             return;
+        if (OpenVisualDestination(tab)) return;
         if (tab is "Jornada" or "Recomendação" or "Voltar à Jornada")
         {
             OpenJourney(tab);
@@ -70,6 +71,8 @@ internal sealed partial class Companion
             case "Fazenda": ShowIntegratedFarm(body); break;
             case "Mineração": ShowIntegratedMining(body); break;
             case "Ajustes": ShowIntegratedSettings(body); break;
+            case "Mais": ShowMore(body); break;
+            case EditorTab: ShowAppearanceEditor(body); break;
             default: ShowIntegratedHome(body); break;
         }
         nextIntegratedRefresh = 0;
@@ -106,10 +109,10 @@ internal sealed partial class Companion
     private void ShowIntegratedHome(StackPanel body)
     {
         pageSummary = Label("Aguardando a partida…", 15);
-        body.Children.Add(pageSummary);
+        var stats = new Dictionary<string, UIElement>();
         homeStats = new UniformGrid { Columns = 2, Visibility = Visibility.Collapsed };
         // A ordem dos ícones acompanha os quatro índices de homeValues em ReadIntegratedData.
-        foreach (var icon in new[] { "clock", "coin", "heart", "watering_can" })
+        foreach (var (name,icon) in new[] { ("Horário","clock"), ("Dinheiro","coin"), ("Energia","heart"), ("Fadiga","watering_can") })
         {
             var stat = new DockPanel();
             stat.Children.Add(Artwork("icons/gameplay/" + icon + "_64.png", 25));
@@ -117,22 +120,28 @@ internal sealed partial class Companion
             value.VerticalAlignment = VerticalAlignment.Center;
             stat.Children.Add(value);
             homeValues.Add(value);
-            homeStats.Children.Add(new Border { Child = stat, Margin = new Thickness(3), Padding = new Thickness(6, 1, 2, 1),
-                Background = new SolidColorBrush(Color.FromRgb(51, 35, 24)), CornerRadius = new CornerRadius(7) });
+            stats[name] = new Border { Child = stat, Margin = new Thickness(3), Padding = new Thickness(6, 1, 2, 1),
+                Background = new SolidColorBrush(Color.FromRgb(51, 35, 24)), CornerRadius = new CornerRadius(7) };
         }
-        body.Children.Add(homeStats);
-        body.Children.Add(Label("Favoritos", 20));
+        foreach (string id in Layout.Visible(VisualLayout.Stats)) homeStats.Children.Add(stats[id]);
+        var favorites = new StackPanel();
+        favorites.Children.Add(Label("Favoritos", 20));
         var entries = preferences.Load().Select(id => PanelCatalog.Entries.FirstOrDefault(e => e.Id == id))
             .OfType<PanelEntry>().ToArray();
         if (entries.Length == 0)
-            body.Children.Add(Label("Adicione cheats aos favoritos pelo catálogo."));
-        HomeGroup(body, entries);
+            favorites.Children.Add(Label("Adicione cheats aos favoritos pelo catálogo."));
+        HomeGroup(favorites, entries);
         // Exclua dos atalhos padrão os comandos que o jogador já destacou como favoritos.
         var quick = PanelCatalog.QuickAccess.Except(entries).ToArray();
+        var quickPanel = new StackPanel();
         if (quick.Length > 0)
-            body.Children.Add(Label("Acesso rápido", 20));
-        HomeGroup(body, quick);
-        body.Children.Add(Button("Ver catálogo completo", () => OpenIntegratedTab("Cheats")));
+            quickPanel.Children.Add(Label("Acesso rápido", 20));
+        HomeGroup(quickPanel, quick);
+        ArrangeBlocks(body, VisualLayout.Home, new()
+        {
+            ["Data"] = pageSummary, ["Indicadores"] = homeStats, ["Favoritos"] = favorites,
+            ["Acesso rápido"] = quickPanel, ["Catálogo"] = Button("Ver catálogo completo", () => OpenIntegratedTab("Cheats"))
+        });
     }
 
     /// <summary>
@@ -209,15 +218,19 @@ internal sealed partial class Companion
         filterBar.Children.Add(clearFilter);
         filterBar.Children.Add(pinned);
         filterBar.Children.Add(filter);
-        body.Children.Add(filterBar);
-        body.Children.Add(categoryPanel);
-        keyboard = AddVirtualKeyboard(body, value =>
+        var filters = new StackPanel();
+        filters.Children.Add(filterBar);
+        filters.Children.Add(categoryPanel);
+        var search = new StackPanel();
+        keyboard = AddVirtualKeyboard(search, value =>
         {
             integratedCheatQuery = value;
             Refresh();
         }, integratedCheatQuery, () => categoryPanel.Visibility = Visibility.Collapsed);
-        body.Children.Add(count);
-        body.Children.Add(results);
+        ArrangeBlocks(body, VisualLayout.Cheats, new()
+        {
+            ["Filtros"] = filters, ["Busca"] = search, ["Quantidade"] = count, ["Resultados"] = results
+        });
         Refresh();
     }
 
@@ -676,13 +689,13 @@ internal sealed partial class Companion
         // A aba de entrada separa as consultas de Guia e Presentes. Cada seção lembra sua última ficha.
         var selected = guideSections.GetValueOrDefault(section, section);
         var output = Label("");
+        var links = new Dictionary<string, UIElement>();
         var results = List(Array.Empty<object>(), item =>
         {
             var article = (GuideArticle)item;
             guideTitles[selected] = article.Title;
             output.Text = $"{article.Body}\n\n{article.Source}";
         }, 142);
-        var sections = new UniformGrid { Columns = 2 };
         var controls = new Dictionary<GuideSection, Button>();
         string query = guideQueries.GetValueOrDefault(section, "");
         void Refresh()
@@ -700,9 +713,9 @@ internal sealed partial class Companion
                      ("Por personagem", GuideSection.People), ("Por item", GuideSection.Items) })
         {
             controls[value] = Button(name, () => { guideSections[section] = selected = value; Refresh(); });
-            sections.Children.Add(controls[value]);
+            links[name] = controls[value];
         }
-        body.Children.Add(sections);
+        ArrangeBlocks(body, VisualLayout.Guide, links, 2);
         AddVirtualKeyboard(body, text => { guideQueries[section] = query = text; Refresh(); }, query);
         body.Children.Add(results);
         body.Children.Add(output);
@@ -715,10 +728,8 @@ internal sealed partial class Companion
     private void ShowIntegratedVillagers(StackPanel body)
     {
         var count = Label("", 16);
-        body.Children.Add(count);
-        body.Children.Add(Label("Clique para adicionar ou remover aldeões do painel de acompanhamento."));
         var toggle = Button("", ToggleVillagerHud);
-        body.Children.Add(toggle);
+        var search = new StackPanel();
         var rows = new StackPanel();
         var actions = new Dictionary<Villager, Button>();
         void RefreshPicker()
@@ -749,11 +760,17 @@ internal sealed partial class Companion
         }
         // O botão de remover no rodapé usa esta ação para atualizar a lista aberta sem apagar a busca.
         refreshVillagerPicker = RefreshPicker;
-        AddVirtualKeyboard(body, text => Search(villagersQuery = text), villagersQuery, () => dashboardManualSearch = true);
-        body.Children.Add(rows);
+        AddVirtualKeyboard(search, text => Search(villagersQuery = text), villagersQuery, () => dashboardManualSearch = true);
+        search.Children.Add(rows);
         Search(villagersQuery);
-        body.Children.Add(Button("Consultar presentes", () => OpenIntegratedTab("Presentes")));
-        body.Children.Add(Button("Enciclopédia de personagens", () => JourneyPage("Pessoas")));
+        ArrangeBlocks(body, VisualLayout.Villagers, new()
+        {
+            ["Acompanhamento"] = count, ["Alternar HUD"] = toggle,
+            ["Instruções"] = Label("Clique para adicionar ou remover aldeões do painel de acompanhamento."),
+            ["Busca e seleção"] = search,
+            ["Presentes"] = Button("Consultar presentes", () => OpenIntegratedTab("Presentes")),
+            ["Enciclopédia"] = Button("Enciclopédia de personagens", () => JourneyPage("Pessoas"))
+        });
     }
 
     /// <summary>Adiciona ou remove uma pessoa da seleção e propaga a mudança para o rodapé.</summary>
@@ -806,11 +823,13 @@ internal sealed partial class Companion
     /// </summary>
     private void ShowIntegratedFarm(StackPanel body)
     {
-        var shortcuts = new UniformGrid { Columns = 3 };
-        shortcuts.Children.Add(WriteButton("Regar", () => RunIntegrated(() => ExecuteIntegrated(PanelCatalog.OutdoorWater, null, 0))));
-        shortcuts.Children.Add(Button("Planejar", () => ShowAgriculture(PrepareIntegratedPage("Planejar"))));
-        shortcuts.Children.Add(Button("Economia", () => JourneyPage("Economia")));
-        body.Children.Add(shortcuts);
+        ArrangeBlocks(body, VisualLayout.Field, new()
+        {
+            ["Regar"] = WriteButton("Regar", () => RunIntegrated(() => ExecuteIntegrated(PanelCatalog.OutdoorWater, null, 0))),
+            ["Planejar"] = Button("Planejar", () => ShowAgriculture(PrepareIntegratedPage("Planejar"))),
+            ["Economia"] = Button("Economia", () => JourneyPage("Economia")),
+            ["Ampliar mapa"] = Button("Ampliar mapa", () => integrated?.ShowFarmMap())
+        }, 2);
         pageSummary = Label("Entre na área externa da fazenda.");
         body.Children.Add(pageSummary);
         integratedCropGrid = new CropGrid { Height = 180, Margin = new Thickness(3) };
@@ -824,24 +843,29 @@ internal sealed partial class Companion
     {
         pageSummary = Label("Entre na mina.");
         exactSummary = Label("");
-        body.Children.Add(pageSummary);
         integratedMineGrid = new UniformGrid { Columns = 10, Rows = 10, Height = 230, Margin = new Thickness(3) };
         for (int i = 0; i < MineMap.CellCount; i++)
             integratedMineGrid.Children.Add(new TextBlock { Text = "·", Foreground = Brushes.Wheat,
                 TextAlignment = TextAlignment.Center, Background = new SolidColorBrush(Color.FromRgb(54, 64, 51)), Margin = new Thickness(1) });
-        body.Children.Add(integratedMineGrid);
         exactControl = WriteButton("Ativar / desligar mapa exato", () => RunIntegrated(ToggleExact));
-        body.Children.Add(exactControl);
-        body.Children.Add(exactSummary);
+        var exact = new StackPanel();
+        exact.Children.Add(exactControl);
+        exact.Children.Add(exactSummary);
         mineLegend = Label("", 13);
-        body.Children.Add(mineLegend);
-        AddBindingEditor(body, ExactAction, 0, () => 0);
-        body.Children.Add(Button("Minérios de inverno", () => OpenIntegratedCheat(PanelCatalog.Mine, "Mineração")));
+        var binding = new StackPanel();
+        AddBindingEditor(binding, ExactAction, 0, () => 0);
+        ArrangeBlocks(body, VisualLayout.Mine, new()
+        {
+            ["Andar"] = pageSummary, ["Mapa"] = integratedMineGrid, ["Mapa exato"] = exact,
+            ["Legenda"] = mineLegend, ["Atalho"] = binding,
+            ["Minérios de inverno"] = Button("Minérios de inverno", () => OpenIntegratedCheat(PanelCatalog.Mine, "Mineração"))
+        });
     }
 
     /// <summary>Exibe as teclas dos comandos e as de navegação, bloqueando combinações já vinculadas.</summary>
     private void ShowIntegratedSettings(StackPanel body)
     {
+        Link(body, "Personalizar · " + Layout.Name, () => OpenIntegratedTab(EditorTab), true);
         AddDisplaySettings(body);
         if (liveBindings.Count > 0)
             body.Children.Add(Label("Atalhos dos cheats", 20));

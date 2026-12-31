@@ -1,8 +1,17 @@
-# Manual ilustrado do Aurora 2.2
+# Manual ilustrado do Aurora
 
 [Projeto](../../README.md) · [PDF original de 57 páginas](Manual-Aurora-2.2-RC2.pdf) · [Catálogo pesquisável](../catalogo.md)
 
-Esta é a edição ilustrada da RC2 preservada para consulta na versão 2.2.0. Na instalação, use o arquivo **Aurora-2.2.0-win-x64.zip** da [release](https://github.com/ViniciusGama31/aurora_overlay/releases/tag/v2.2.0). As telas incluem exemplos com dados simulados.
+## Comece pela versão 2.3
+
+[Baixe o manual completo do Aurora 2.3.0 em PDF](https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.3.0/Manual-Aurora-2.3.0.pdf). O sumário permite acessar o guia novo e os capítulos ilustrados da edição anterior.
+
+- [Guia ilustrado do Aurora 2.3](Guia-Aurora-2.3.pdf) — configure os menus, acompanhe um detonado e entenda o fim do calendário.
+- [Personalização](../../extras/refarmed-tools/PERSONALIZACAO.md) — escolha os painéis, copie a aparência e recupere uma aba oculta.
+- [Jornada](jornada.md) — veja como trocar de modo sem perder o histórico da partida.
+- [Revisão dos quatro detonados](../../extras/refarmed-tools/revisao-detonados.md) — consulte a cobertura, as fontes e os critérios das fichas.
+
+Os capítulos ilustrados originais preservam a versão 2.2 RC2. As capturas trazem exemplos com dados simulados. Para instalar, use o ZIP para Windows x64 da [versão publicada](https://github.com/ViniciusGama31/aurora_overlay/releases/latest).
 
 <a href="primeiros-passos.md"><img src="paginas/p-01.jpg" alt="Capa do manual do Aurora" width="300"></a>
 

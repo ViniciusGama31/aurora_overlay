@@ -175,6 +175,7 @@ internal static class JourneyReschedule
         // O limite conservador de semeadura considera a cultura mais lenta do lote.
         return g.Id switch
         {
+            "normal-112-feed" or "master-103-feed" or "ultimate-212a-feed" => new(Place.Poultry),
             "normal-128a" or "master-108b" or "expert-106a" or "ultimate-232" => new(Season:0,Dry:true),
             "normal-282b" => new(Season:2),
             "master-274b" or "master-286b" or "ultimate-563b" => new(Season:1),
@@ -209,6 +210,13 @@ internal static class JourneyReschedule
             var key when key.Contains("-winter-") || key.StartsWith("expert-melhoria-") => new(Place.Smith),
             _ => null
         };
+    }
+
+    /// <summary>Consulta a viabilidade geral sem reservar nem transferir a tarefa para outro dia.</summary>
+    internal static bool CanRecover(RouteGoal goal,int date)
+    {
+        var rule=Recovery(goal);
+        return rule!=null && (rule.Year==null || date<=DayIndex(rule.Year.Value,rule.Season??3,rule.LastDay));
     }
 
     // Horários comerciais usuais. A agenda é uma previsão, sem garantia de

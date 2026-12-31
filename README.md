@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.2.0/Aurora-2.2.0-win-x64.zip"><strong>Baixar para Windows</strong></a> ·
+  <a href="https://github.com/ViniciusGama31/aurora_overlay/releases/latest"><strong>Baixar para Windows</strong></a> ·
   <a href="docs/manual/README.md">Ler o manual</a> ·
   <a href="docs/catalogo.md">Catálogo</a> ·
   <a href="docs/arquitetura.md">Arquitetura</a> ·
@@ -34,7 +34,7 @@
 ## Começar em cinco minutos
 
 1. Configure o ReFarmed no launcher do port. Para usar comandos ao vivo e mapas exatos, selecione **Vulkan** e encerre o jogo.
-2. Baixe **Aurora-2.2.0-win-x64.zip** na [página da versão](https://github.com/ViniciusGama31/aurora_overlay/releases/tag/v2.2.0). Extraia tudo para uma pasta separada, de preferência sem acentos. O ZIP inclui o runtime do .NET.
+2. Baixe o ZIP **Aurora** para **win-x64** em [Releases](https://github.com/ViniciusGama31/aurora_overlay/releases/latest). Extraia tudo para uma pasta separada, de preferência sem acentos. O ZIP inclui o runtime do .NET.
 3. Abra `RefarmedCheats.exe`. Em **Escolher pasta do port…**, selecione a pasta que contém `HarvestMoonBTN.exe` e confira a Central de compatibilidade.
 4. Selecione **Integrado** ou **Dois monitores**. Clique em **Iniciar jogo com o Aurora** e carregue sua partida solo.
 5. Abra **Jornada** e crie um histórico ou retome o código de seis caracteres da partida.
@@ -44,12 +44,20 @@
 > [!IMPORTANT]
 > O jogo é adquirido e instalado separadamente. Use uma cópia do cartão antes de editar valores. Alterações na partida podem ficar registradas ao salvar pelo diário. O editor oferece prévia e exportação de uma cópia antes de substituir o original.
 
+## O que mudou na 2.3
+
+Quer ver só as tarefas do detonado? Abra **Jornada → Hoje**, clique em **Fiel ao detonado** no alto da tela e use **Trocar detonado** para escolher o guia. Se ainda não tiver um histórico, escolha o modo ao criar a Jornada. As atividades atrasadas ficam separadas. Para voltar a receber sugestões conforme a fazenda, selecione **Adaptativa**.
+
+Para reduzir os botões, abra **Ajustes → Personalizar**, escolha **Essencial** ou **Detonado** e clique em **Salvar e aplicar**. A aparência pode ser diferente em cada tela. Trocar de perfil visual preserva a Jornada e os favoritos.
+
+[Guia ilustrado da 2.3](docs/manual/Guia-Aurora-2.3.pdf) · [Personalizar o painel](extras/refarmed-tools/PERSONALIZACAO.md) · [Como os roteiros foram revisados](extras/refarmed-tools/revisao-detonados.md)
+
 ## O que o Aurora faz
 
 | Área | Como funciona |
 |---|---|
 | [Painel e atalhos](docs/manual/primeiros-passos.md) | Nove abas, favoritos, busca e teclado virtual. A janela do jogo mantém o foco durante o uso integrado. |
-| [Jornada](docs/manual/jornada.md) | Quatro roteiros, checklist com confirmação automática e manual, agenda, revisão de atrasos e controle de spoilers. |
+| [Jornada](docs/manual/jornada.md) | Normal, Expert, Master e Ultimate nos modos Adaptativa e Fiel. Tarefas, agenda, revisão de pendências e controle de spoilers. |
 | [Vila e presentes](docs/manual/vila.md) | Local observado ou previsto, alertas de acesso restrito, preferências por pessoa e item e acompanhamento dos corações. |
 | [Fazenda](docs/manual/fazenda.md) | Mapa do terreno externo, animais, rega, colheita, seis estratégias de plantio, edição manual protegida e reservas. |
 | [Mineração](docs/manual/fazenda.md#pagina-35) | Mapa informativo nas duas minas. O modo exato opcional sorteia uma grade por andar e encerra a ativação ao sair da visita. |
@@ -83,7 +91,7 @@ Altere as combinações em **Ajustes**. Veja também [o painel clássico com pau
 
 <a href="docs/manual/README.md"><img align="right" width="148" src="docs/manual/paginas/p-01.jpg" alt="Capa do manual"></a>
 
-As **57 páginas** estão disponíveis [para leitura no GitHub](docs/manual/README.md) e em [PDF](docs/manual/Manual-Aurora-2.2-RC2.pdf). A edição ilustrada preserva as telas da 2.2 RC2. Para distribuição e instalação, siga as [notas da 2.2.0](CHANGELOG.md).
+Leia o [manual por capítulo](docs/manual/README.md) ou baixe o [manual da versão 2.3.0 em PDF](https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.3.0/Manual-Aurora-2.3.0.pdf). O [guia da 2.3](docs/manual/Guia-Aurora-2.3.pdf) traz os menus e a Jornada atuais. O [manual anterior de 57 páginas](docs/manual/Manual-Aurora-2.2-RC2.pdf) preserva as telas da 2.2 RC2 para consulta.
 
 - [Exemplo de uma visita a Karen](docs/manual/jornada.md#pagina-26)
 - [Como desligar o mapa exato](docs/manual/fazenda.md#pagina-36)
@@ -106,7 +114,7 @@ Veja [como os módulos se comunicam](docs/arquitetura.md), [o que é testado](do
 
 ## Compatibilidade e colaboração
 
-O alvo da versão **2.2.0** é o **ReFarmed 1.22 PT-BR para Windows x64**, build `ac93bee1`, em modo solo. A Central informa o suporte disponível nos outros perfis. Um executável novo pode exigir revisão de compatibilidade.
+O alvo da versão **2.3.0** é o **ReFarmed 1.22 PT-BR para Windows x64**, build `ac93bee1`, em modo solo. A Central informa o suporte disponível nos outros perfis. Um executável novo pode exigir revisão de compatibilidade.
 
 Para colaborar, [relate um problema](https://github.com/ViniciusGama31/aurora_overlay/issues/new/choose), envie uma correção ou ajude a conferir as rotinas e tabelas do jogo. Consulte o [guia de contribuição](CONTRIBUTING.md), o [código de conduta](CODE_OF_CONDUCT.md) e a [política de segurança](SECURITY.md).
 

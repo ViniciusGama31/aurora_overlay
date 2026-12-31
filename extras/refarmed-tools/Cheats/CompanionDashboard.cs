@@ -74,7 +74,7 @@ internal sealed partial class Companion
         // nesse intervalo pode cancelar o clique ou direcioná-lo para outro controle.
         bool occupied = integrated.MapOpen || pendingLive != null || integratedEntry != null || dashboardManualSearch ||
             Mouse.Captured != null || Mouse.LeftButton == MouseButtonState.Pressed ||
-            integratedTab is "Ajustes" or "Guia" or "Presentes" or "Cheats" ||
+            integratedTab is "Ajustes" or "Guia" or "Presentes" or "Cheats" or "Mais" or EditorTab ||
             integratedTab == "Jornada" && journeyView is not ("Hoje" or "Rotina" or "Jornadas") ||
             integratedTab == "Aldeões" && villagersQuery.Length > 0;
         var decision = dashboardContext.Update(dashboardCanUpdate ? game : null, integratedTab, occupied);
@@ -96,7 +96,7 @@ internal sealed partial class Companion
         try
         {
             integrated?.DashboardSuggestion("", null);
-            if (tab == "Jornada" && dashboardContext.AnimalCare && journal != null)
+            if (tab == "Jornada" && dashboardContext.AnimalCare && journal != null && Layout.Shows(VisualLayout.Journey, "Rotina"))
                 JourneyPage("Rotina");
             else
                 OpenIntegratedTab(tab);
@@ -111,34 +111,47 @@ internal sealed partial class Companion
     {
         if (!dual || integrated == null) return;
         dashboardCanUpdate = target != null;
+        int? dashboardDay = null;
         if (target is null)
             integrated.DashboardStatus(unavailable ?? "Aguardando uma partida compatível");
         else
         {
             uint minute = target.Read(Catalog.Time, 2);
-            string date = $"{target.Read(Catalog.Day, 2) + 1} de {JourneyBook.SeasonName((int)target.Read(Catalog.Season, 2))} · Ano {target.Read(Catalog.Year, 2) + 1}";
-            integrated.DashboardStatus($"{date} · {PanelCatalog.FormatTime(minute, integratedClock24)}\n" +
-                $"{target.Read(Catalog.Money, 4):N0} G   ·   Energia {target.Read(Catalog.Stamina, 2)}   ·   Fadiga {target.Read(Catalog.Fatigue, 2)}");
+            int day = (int)target.Read(Catalog.Day, 2) + 1;
+            int season = (int)target.Read(Catalog.Season, 2);
+            int year = (int)target.Read(Catalog.Year, 2) + 1;
+            dashboardDay = JourneyHistory.DayIndex(year, season, day);
+            string date = $"{day} de {JourneyBook.SeasonName(season)} · Ano {year}";
+            var values = Layout.Visible(VisualLayout.Stats).Select(id => id switch
+            {
+                "Horário" => PanelCatalog.FormatTime(minute, integratedClock24),
+                "Dinheiro" => $"{target.Read(Catalog.Money, 4):N0} G",
+                "Energia" => $"Energia {target.Read(Catalog.Stamina, 2)}",
+                _ => $"Fadiga {target.Read(Catalog.Fatigue, 2)}"
+            }).ToArray();
+            integrated.DashboardStatus(date + (values.Length > 0 ? "\n" + string.Join(" · ", values) : ""));
         }
 
-        if (journal is { } history && snapshot is not null && target != null)
+        // Uma leitura rápida do status pode já indicar amanhã. Aguarde o novo plano
+        // antes de permitir que o jogador dê baixa em outra ocorrência da mesma tarefa.
+        if (journal is { } history && snapshot is not null && target != null && journeySummary is { } summary
+            && history.Date==dashboardDay && target.JourneyRestores==lastRestore)
         {
-            var next = plan.Next(history);
-            int done = plan.Tasks.Count(t => t.Automatic || history.IsDone(t.Key));
-            // As tarefas de rotina dispensadas deixam de contar para o total exibido no dia.
-            int count = plan.Tasks.Count(t => !t.Routine || history.IsDone(t.Key) || !history.Skipped.Contains(t.Key));
-            var day = history.Date;
-            integrated.DashboardJourney(next?.Title ?? (done == count ? "Tarefas concluídas" : "Conferir agenda e pendências"),
-                writeError.Length > 0 ? writeError : $"{history.Route} · {done}/{count} tarefas · {history.Peaks.Count}/5 recordes",
-                next == null ? null : () =>
+            var next=summary.Next;
+            long generation=journeyGeneration;
+            string details=history.Faithful ? $"{history.Route} · Fiel · {summary.Progress}" :
+                $"{history.Route} · {summary.Progress} · {history.Peaks.Count}/5 recordes";
+            integrated.DashboardJourney(summary.Headline, writeError.Length>0 ? writeError : details,
+                next==null ? null : () =>
                 {
-                    // O clique pode chegar depois de uma releitura. Confirme a mesma jornada, data e tarefa.
-                    if (history == journal && history.Date == day && plan.Next(history)?.Key == next.Key)
+                    // O botão é reutilizado. A confirmação pertence somente à ocorrência visível.
+                    if (Current(history,generation) && target.JourneyRestores==lastRestore &&
+                        journeySummary?.Next is { } current && current.Key==next.Key)
                     {
-                        ToggleDaily(history, next);
-                        nextIntegratedRefresh = 0;
+                        ToggleDaily(history,current);
+                        nextIntegratedRefresh=0;
                     }
-                });
+                },generation,next?.Key);
         }
         else
             integrated.DashboardJourney(journal == null ? "Escolha uma Jornada" : "Aguardando leitura da partida",

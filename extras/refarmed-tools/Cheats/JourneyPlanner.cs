@@ -219,8 +219,24 @@ internal static class JourneyPlanner
     internal static DailyPlan Build(JourneyHistory h,JourneySnapshot s,
         IReadOnlyDictionary<string,GameSession.VillagerReading> places)
     {
-        var tasks=new List<DailyTask>();
         string Key(string name)=>DayKey(h,name);
+        // A rodada de presentes continua disponível como ferramenta independente nos dois modos.
+        var roster=People.Where(p=>p.Name!="Bebê" || s.Facts.GetValueOrDefault("child")).ToArray();
+        var queue=roster.Select((p,i)=>new {p.Name, Birthday=p.Season==s.Season && Birthday(p,s)==s.Day,
+            Rotation=(i+roster.Length-(h.Date*6%roster.Length))%roster.Length,
+            Where=places.GetValueOrDefault(p.Name)})
+            .OrderByDescending(x=>x.Birthday).ThenBy(x=>x.Rotation).ToList();
+        // A rotação avança seis nomes por dia, sem deixar aniversariantes de fora. Mantenha as visitas
+        // indisponíveis com o motivo e complete as vagas com pessoas em locais públicos.
+        var selected=queue.Where(v=>v.Rotation<6 || v.Birthday).ToList();
+        int budget=Math.Max(0,6-selected.Count(v=>v.Where?.Access==VillagerAccess.Public));
+        var visits=selected.Concat(queue.Where(v=>!selected.Contains(v) && v.Where?.Access==VillagerAccess.Public)
+            .OrderByDescending(v=>v.Where!.Observed).Take(budget))
+            .OrderByDescending(x=>x.Birthday).ThenByDescending(x=>x.Where?.Observed==true)
+            .ThenBy(x=>x.Where?.Place,StringComparer.Ordinal).ToList();
+        var gifts=Allocate(visits.Where(v=>v.Where?.Access==VillagerAccess.Public && !h.IsDone(Key("gift/"+v.Name))).Select(v=>v.Name),s,places,h.IngredientReservations);
+        if (h.Faithful) return new(JourneyFaithful.Tasks(h,s),gifts);
+        var tasks=new List<DailyTask>();
         void Chore(string key,string title,string why,int priority) => tasks.Add(new(Key(key),title,why,priority));
         if (s.Stamina>=0 && s.Stamina<=(s.Options.HardMode ? 30 : 15) || s.Fatigue>=75)
             Chore("rest","Recuperar energia","Pouca energia ou fadiga alta. Faça uma pausa antes de usar ferramentas.",0);
@@ -273,20 +289,6 @@ internal static class JourneyPlanner
             tasks.Add(new(Key(e.Id),e.Id.StartsWith("festival-") ? e.Title : "Oportunidade especial",e.Place+" · "+e.Requirements,
                 6,e.StartMinute,end,Event:e.Id,Later:e.StartMinute>=0 && Clock(e.StartMinute)>Clock(s.Minute) || end>=0 && Clock(s.Minute)>Clock(end)));
         }
-        var roster=People.Where(p=>p.Name!="Bebê" || s.Facts.GetValueOrDefault("child")).ToArray();
-        var queue=roster.Select((p,i)=>new {p.Name, Birthday=p.Season==s.Season && Birthday(p,s)==s.Day,
-            Rotation=(i+roster.Length-(h.Date*6%roster.Length))%roster.Length,
-            Where=places.GetValueOrDefault(p.Name)})
-            .OrderByDescending(x=>x.Birthday).ThenBy(x=>x.Rotation).ToList();
-        // A rotação avança seis nomes por dia, sem deixar aniversariantes de fora. Mantenha as visitas
-        // indisponíveis com o motivo e complete as vagas com pessoas em locais públicos.
-        var selected=queue.Where(v=>v.Rotation<6 || v.Birthday).ToList();
-        int budget=Math.Max(0,6-selected.Count(v=>v.Where?.Access==VillagerAccess.Public));
-        var visits=selected.Concat(queue.Where(v=>!selected.Contains(v) && v.Where?.Access==VillagerAccess.Public)
-            .OrderByDescending(v=>v.Where!.Observed).Take(budget))
-            .OrderByDescending(x=>x.Birthday).ThenByDescending(x=>x.Where?.Observed==true)
-            .ThenBy(x=>x.Where?.Place,StringComparer.Ordinal).ToList();
-        var gifts=Allocate(visits.Where(v=>v.Where?.Access==VillagerAccess.Public && !h.IsDone(Key("gift/"+v.Name))).Select(v=>v.Name),s,places,h.IngredientReservations);
         foreach (var v in visits)
         {
             bool visit=v.Where?.Access==VillagerAccess.Public;

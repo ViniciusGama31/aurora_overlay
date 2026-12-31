@@ -4,7 +4,13 @@ Extraia o pacote em qualquer pasta. Os dois aplicativos são portáteis e usam a
 
 **Local de extração no Windows.** Para usar a camada Vulkan do Aurora, prefira um caminho sem acentos, como `C:\Jogos\Aurora`. O Aurora tenta usar o nome curto do Windows. Se precisar, mantém uma cópia verificada da DLL e do manifesto da camada em `%LOCALAPPDATA%\RefarmedTools\vulkan`, desde que esse caminho também não tenha acentos. Em alguns volumes o jogo abre, mas a camada pode ficar indisponível em caminhos com acentos. Se acontecer, mova a pasta completa do Aurora para um caminho sem acentos e inicie o jogo pelo Aurora com Vulkan. A instalação original e os saves podem permanecer onde estão.
 
-## Aurora 2.2.0 · ReFarmed 1.22
+## Aurora 2.3.0 · ReFarmed 1.22
+
+Abra **RefarmedCheats.exe** na pasta extraída. O guia ilustrado **Guia-Aurora-2.3.pdf** acompanha a distribuição para Windows. Use **Personalizar interface** para editar o painel sem iniciar o jogo.
+
+- **Reduzir os menus** — em **Ajustes → Personalizar**, escolha **Essencial** e **Salvar e aplicar**. Use **Mais** para recuperar uma ferramenta ou restaurar a aparência. Consulte [Personalização](PERSONALIZACAO.md).
+- **Seguir o detonado** — em **Jornada → Hoje**, clique em **Fiel ao detonado** no alto da tela. Use **Trocar detonado** para escolher o guia. O guia [Jornada](JORNADA.md) explica a troca de roteiro e o [registro editorial](revisao-detonados.md) identifica as fontes e as datas sem instruções.
+- **Preservar o comportamento anterior** — mantenha o visual **Completo** e a Jornada **Adaptativa**. São as escolhas padrão na atualização da 2.2.
 
 Esta versão reconhece a build PT-BR **ac93bee1**. Extraia em uma pasta nova e use **RefarmedCheats.exe**. Na **Central de compatibilidade**, confira a pasta do jogo e os recursos da sua build. O launcher valida de novo ao iniciar. As próximas builds podem exigir outro perfil. Os guias continuam disponíveis quando as funções de leitura ou escrita estiverem bloqueadas.
 
@@ -21,7 +27,7 @@ Esta versão reconhece a build PT-BR **ac93bee1**. Extraia em uma pasta nova e u
 
 Abra **Fazenda → Planejar** no exterior em partida solo. Compare as seis estratégias e escolha uma para editar. Selecione uma célula no mapa, use as setas para ajuste fino e edite canteiros ou passagens. As edições manuais ficam protegidas nos recálculos até **Desproteger**. Acompanhe conflitos de espaço, data e saldo. Para retomar, vincule uma Jornada à partida e clique em **Salvar rascunho**. Os planos ficam em `%LOCALAPPDATA%\RefarmedTools\agricultura`, separados por Jornada e estação.
 
-**Usar na Jornada** publica previsões no assistente. A simulação não planta, gasta sementes ou altera o jogo. Use **Retirar previsões da Jornada** para remover as previsões e manter o desenho. Receita e lucro estimados consideram uma semeadura por canteiro, rega diária e as colheitas previstas sem perdas ou replantio. Os preços dependem das opções lidas na conexão. Os planos são sugestões e podem coincidir em condições restritas.
+**Usar na Jornada** publica previsões no assistente adaptativo. A simulação não planta, gasta sementes ou altera o jogo. Use **Retirar previsões da Jornada** para remover as previsões e manter o desenho. Receita e lucro estimados consideram uma semeadura por canteiro, rega diária e as colheitas previstas sem perdas ou replantio. Os preços dependem das opções lidas na conexão. Os planos são sugestões e podem coincidir em condições restritas.
 
 ### Referências de interface e do campo
 
@@ -31,9 +37,9 @@ Cruzamos a [lógica do terreno](https://github.com/coalslav/hmbtn-decomp/blob/a2
 
 ### Primeiros passos
 
-Abra **RefarmedCheats.exe** na pasta extraída e carregue a partida usando **Iniciar jogo com o Aurora**. Clique em **Jornada** na primeira linha e escolha um roteiro ou retome seu histórico. Para ler as etapas sem abrir o jogo, use **Jornada offline** no launcher.
+Abra **RefarmedCheats.exe** na pasta extraída e carregue a partida usando **Iniciar jogo com o Aurora**. Clique em **Jornada** ou procure a ferramenta em **Mais** e escolha um roteiro ou retome seu histórico. Para ler as etapas sem abrir o jogo, use **Jornada offline** no launcher.
 
-Em **Jornada → Hoje**, abra **Rotina** para acompanhar o serviço do dia ou **Atrasos** para conferir o que foi transferido para a agenda. Use uma Jornada por partida. Confira o código de seis caracteres antes de retomar uma delas.
+Em **Jornada → Hoje**, abra **Rotina** para acompanhar o serviço do dia. Em **Pendências**, confira o que pode ser retomado. Só a Jornada adaptativa transfere metas para a agenda. Use uma Jornada por partida. Confira o código de seis caracteres antes de retomar uma delas.
 
 Mantenha todas as DLLs e demais arquivos extraídos junto dos executáveis. Consulte [Jornada e recuperação](JORNADA.md) para configurar o assistente, desfazer a previsão de amanhã e voltar à versão anterior. O arquivo de auditoria `jornada.json` contém spoilers.
 

@@ -21,11 +21,12 @@ internal static class JourneyRouteChecks
 
             string destination = ExportPath(args[1]);
             Run();
+            FaithfulCatalogChecks.Run();
             // Exporte a referência editorial original. Datas adaptadas e marcações de cada jogador
             // ficam fora do catálogo.
             var catalog = new
             {
-                versao = "1.0.0",
+                versao = "2.3.0",
                 idioma = "pt-BR",
                 finalidade = "Catálogo de referência somente para auditoria. O Aurora utiliza os roteiros incorporados ao aplicativo.",
                 convencoes = "Ano e dia começam em 1. Estações de 0 a 3 a partir da primavera. Dias inclusivos. Horários em minutos desde meia-noite, fim exclusivo. Campos ausentes indicam informação não especificada.",
@@ -34,6 +35,17 @@ internal static class JourneyRouteChecks
                     nome = route,
                     fonte = JourneyRoutes.Source(route),
                     dias = JourneyRoutes.Days(route),
+                    // A exportação preserva as fichas do modo adaptativo e identifica também
+                    // as notas e as rotinas concretas do guia fiel, sem qualquer dado de partida.
+                    fiel = FaithfulCatalog.All(route).Select(g=>new
+                    {
+                        id=g.Id, titulo=g.Title, detalhes=g.Details, ano=g.Year, estacao=g.Season,
+                        diaInicial=g.StartDay, diaFinal=g.EndDay, inicioMinuto=g.StartMinute,
+                        fimMinuto=g.EndMinute, spoiler=g.Spoiler, condicao=g.Condition,
+                        tipo=FaithfulCatalog.IsNote(g) ? "nota" : FaithfulCatalog.IsRoutine(g) ? "rotina" : "etapa",
+                        origem=FaithfulCatalog.SourceNote(g), equivalencia=FaithfulCatalog.RoutineKey(g)
+                    }),
+                    encerramento = FaithfulCatalog.Closing(route),
                     etapas = JourneyRoutes.All(route).Select(g => new
                     {
                         id = g.Id, titulo = g.Title, detalhes = g.Details,
@@ -81,7 +93,7 @@ internal static class JourneyRouteChecks
     {
         var root = new DirectoryInfo(Environment.CurrentDirectory);
         while (!File.Exists(Path.Combine(root.FullName, "extras", "refarmed-tools", "Checks", "Checks.csproj")))
-            root = root.Parent ?? throw new ArgumentException("Execute o exportador no repositório do ReFarmed.");
+            root = root.Parent ?? throw new ArgumentException("Execute o exportador no repositório do Aurora.");
 
         // Resolva o caminho a partir do repositório antes de conferir a extensão e os limites da pasta
         // de saída.

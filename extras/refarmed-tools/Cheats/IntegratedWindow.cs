@@ -76,6 +76,7 @@ internal sealed partial class IntegratedWindow : Window
     {
         this.navigate = navigate;
         this.close = close;
+        taskDetails.Click += (_, _) => navigate("Recomendação");
         Title = "ReFarmed · Central de controle";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
@@ -99,7 +100,7 @@ internal sealed partial class IntegratedWindow : Window
         wordmark.Margin = new Thickness(7, 0, 20, 0);
         wordmark.VerticalAlignment = VerticalAlignment.Center;
         brand.Children.Add(wordmark);
-        var hint = new StackPanel { Cursor = Cursors.Hand, Background = Brushes.Transparent };
+        var hint = journeyHint;
         foreach (var line in new[] { guidance, progress })
         {
             line.Margin = new Thickness(2, 0, 2, 1);
@@ -129,7 +130,7 @@ internal sealed partial class IntegratedWindow : Window
         frame.Children.Add(viewport);
         frame.Children.Add(frameArt);
         left.Children.Add(frame);
-        var footer = Surface("panels/title_plaque.png", new Thickness(15, 8, 15, 8));
+        var footer = villagerFooter;
         // Mantenha a altura do rodapé fixa. Incluir, remover ou ocultar um cartão de aldeão
         // não deve reduzir o espaço reservado ao jogo.
         footerContent.ColumnDefinitions.Add(new ColumnDefinition());
@@ -180,7 +181,9 @@ internal sealed partial class IntegratedWindow : Window
 
         side = Surface("panels/side_panel.png", new Thickness(22, 22, 22, 18));
         foreach (var (tab, icon) in new[] { ("Início","home"), ("Jornada","journey"), ("Cheats","cheats"), ("Guia","guide"),
-                     ("Aldeões","villagers"), ("Fazenda","farm"), ("Mineração","waterfall_mine"), ("Presentes","gifts"), ("Ajustes","hotkeys") })
+                     ("Aldeões","villagers"), ("Fazenda","farm"), ("Mineração","waterfall_mine"), ("Presentes","gifts"), ("Ajustes","hotkeys"),
+                     ("Hoje","journey"), ("Agenda","guide"), ("Progresso","journey"), ("Roteiro","guide"), ("Pendências","journey"),
+                     ("Eventos","guide"), ("Economia","home"), ("Animais","farm"), ("Plantações","farm"), ("Mais","hotkeys") })
         {
             var button = Button(tab, () => navigate(tab));
             tabs.Add(tab, button);
@@ -200,7 +203,7 @@ internal sealed partial class IntegratedWindow : Window
             button.ToolTip = tab;
             System.Windows.Automation.AutomationProperties.SetName(button,tab);
             button.MinHeight = 35;
-            nav.Children.Add(button);
+            if (VisualLayout.MainTabs.Contains(tab)) nav.Children.Add(button);
         }
         DockPanel.SetDock(nav, Dock.Top);
         DockPanel.SetDock(heading, Dock.Top);
@@ -231,7 +234,7 @@ internal sealed partial class IntegratedWindow : Window
             source?.AddHook(MouseHook);
         };
         frame.SizeChanged += (_, _) => ResizeViewport();
-        SizeChanged += (_, _) => { if (IsDashboard) FitDashboard(); else FitMap(); };
+        SizeChanged += (_, _) => FitDashboard();
         Closing += (_, args) =>
         {
             // Encaminhe o fechamento ao coordenador para restaurar a janela do jogo antes de destruir a moldura.
@@ -342,17 +345,25 @@ internal sealed partial class IntegratedWindow : Window
         mapPage.Visibility = Visibility.Collapsed;
         heading.Text = value;
         SetStatus("");
+        MarkTab(tab ?? value);
+        content.Children.Clear();
+        scroll.ScrollToTop();
+    }
+
+    /// <summary>Marca o atalho direto ou, se estiver recolhido, a aba de origem.</summary>
+    internal void MarkTab(string key, string? fallback = null)
+    {
+        bool InMenu(string id) => tabs.TryGetValue(id, out var button) && button.Parent == nav;
+        string current = InMenu(key) ? key : fallback is not null && InMenu(fallback) ? fallback : "Mais";
         foreach (var pair in tabs)
         {
-            bool active = pair.Key == (tab ?? value);
+            bool active = pair.Key == current;
             pair.Value.Tag = active;
             pair.Value.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;
             if (pair.Value.Content is StackPanel cell && cell.Children.OfType<TextBlock>().FirstOrDefault() is { } caption)
                 caption.TextDecorations = active ? TextDecorations.Underline : null;
             System.Windows.Automation.AutomationProperties.SetItemStatus(pair.Value,active ? "Aba atual" : "");
         }
-        content.Children.Clear();
-        scroll.ScrollToTop();
     }
 
     /// <summary>Preserva o clique na interface sem permitir que ele altere a janela ativa no Windows.</summary>

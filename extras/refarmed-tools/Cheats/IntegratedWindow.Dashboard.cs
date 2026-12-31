@@ -15,6 +15,7 @@ internal sealed partial class IntegratedWindow
     internal Action? SwitchDisplay { get; set; }
 
     private readonly StackPanel dashboardHeader = new();
+    private readonly DockPanel agenda = new() { Margin = new Thickness(14, 8, 14, 4) };
     private readonly Border dashboardFooter = Surface("panels/side_panel.png", new Thickness(20, 14, 20, 16));
     private readonly TextBlock dashboardStats = Label("Aguardando a partida", 16);
     private readonly TextBlock journeyTask = DashboardLine("Escolha uma Jornada", 17);
@@ -32,6 +33,7 @@ internal sealed partial class IntegratedWindow
     private readonly Button completeTask = CreateButton("Concluir");
     private readonly Button suggestion = CreateButton("");
     private Action? completeAction;
+    private (long Generation, string? Key) completeOccurrence;
     private Action? suggestionAction;
 
     // Preserve a árvore visual entre os dois modos. A aba selecionada, o editor em andamento,
@@ -118,11 +120,11 @@ internal sealed partial class IntegratedWindow
         header.Child = status;
         dashboardHeader.Children.Add(header);
 
-        var agenda = new DockPanel { Margin = new Thickness(14, 8, 14, 4) };
+        Grid.SetColumnSpan(agenda, 2);
         AutomationProperties.SetName(agenda, "Jornada");
         agenda.Children.Add(Badge("navigation/strategies", "Jornada", 19));
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        actions.Children.Add(Button("Detalhes", () => navigate("Recomendação")));
+        var actions = dashboardActions;
+        actions.Children.Add(taskDetails);
         // O botão persiste durante a sessão. Consulte a ação atual no clique, sem capturar a primeira tarefa.
         completeTask.Click += (_, _) => completeAction?.Invoke();
         completeTask.Tag = true;
@@ -130,13 +132,13 @@ internal sealed partial class IntegratedWindow
         actions.Children.Add(completeTask);
         DockPanel.SetDock(actions, Dock.Right);
         agenda.Children.Add(actions);
-        var task = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var task = taskLines;
         journeyTask.FontWeight = FontWeights.SemiBold;
         journeyProgress.Foreground = Brushes.Wheat;
         task.Children.Add(journeyTask);
         task.Children.Add(journeyProgress);
         agenda.Children.Add(task);
-        dashboardHeader.Children.Add(agenda);
+        root.Children.Add(agenda);
 
         villagersEmpty.Background = Dark;
         villagersEmpty.Padding = new Thickness(8, 4, 8, 4);
@@ -179,7 +181,7 @@ internal sealed partial class IntegratedWindow
         bool compact = IsDashboard && (ActualHeight < 960 || ActualWidth < 810);
         bool wide = IsDashboard && ActualWidth >= 860;
         root.Margin = new Thickness(compact ? 6 : 13);
-        nav.Columns = wide ? 9 : 3;
+        nav.Columns = VisualLayout.MenuColumns(IsDashboard, ActualWidth, nav.Children.Count);
         foreach (var button in tabs.Values)
             if (button.Content is StackPanel tab)
                 tab.Orientation = wide ? Orientation.Vertical : Orientation.Horizontal;
@@ -214,11 +216,13 @@ internal sealed partial class IntegratedWindow
     }
 
     /// <summary>Liga as ações de detalhe e conclusão à tarefa atualmente em destaque.</summary>
-    internal void DashboardJourney(string title, string detail, Action? toggle)
+    internal void DashboardJourney(string title, string detail, Action? toggle, long generation=0, string? key=null)
     {
-        if (journeyTask.Text != title)
+        if (journeyTask.Text != title || completeOccurrence != (generation,key))
         {
-            // Se o título mudou entre pressionar e soltar, o clique anterior não deve concluir a nova tarefa.
+            // Rotinas em dias sucessivos podem ter exatamente o mesmo título. Um clique
+            // iniciado na ocorrência de ontem não pode concluir a de hoje.
+            completeOccurrence = (generation,key);
             if (completeTask.IsMouseCaptured)
                 completeTask.ReleaseMouseCapture();
             journeyTask.Text = title;

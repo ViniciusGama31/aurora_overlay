@@ -41,11 +41,24 @@ if ($VulkanHeaders) { $layerOptions.VulkanHeaders = $VulkanHeaders }
 & (Join-Path $PSScriptRoot 'MineExactLayer/build.ps1') @layerOptions
 
 # Os dois programas compartilham o runtime e as bibliotecas na mesma pasta.
+# Isole os intermediários para não reaproveitar DLLs da compilação de testes com
+# referências locais a símbolos de depuração. O ZIP contém somente a pasta de entrega.
+$artifacts = $stage + '-artifacts'
 foreach ($project in @('Cheats', 'SaveEditor')) {
     $projectFile = Join-Path $PSScriptRoot "$project/$project.csproj"
     $options = @('-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false')
-    dotnet publish $projectFile --configuration Release --runtime win-x64 --self-contained true -m:1 @options --output $stage
+    dotnet publish $projectFile --configuration Release --runtime win-x64 --self-contained true -m:1 @options --artifacts-path $artifacts --output $stage
     if ($LASTEXITCODE -ne 0) { throw "Falha ao publicar $project." }
+}
+
+# A própria verificação do pacote deve impedir o envio de caminhos da máquina do autor.
+foreach ($assembly in 'Core.dll','Desktop.dll','RefarmedCheats.dll','RefarmedSaveEditor.dll') {
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $stage $assembly))
+    foreach ($encoding in [Text.Encoding]::UTF8, [Text.Encoding]::Unicode) {
+        if ($encoding.GetString($bytes).Contains($repository, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Caminho do repositório encontrado em $assembly."
+        }
+    }
 }
 
 # A suíte usa dados sintéticos. O catálogo completo contém spoilers e serve para auditoria.
@@ -62,9 +75,10 @@ try {
 finally { Pop-Location }
 
 # A lista explícita evita levar a pasta de desenvolvimento ou informações do jogador.
-foreach ($document in 'README.md','JORNADA.md','revisao-guia.md','revisao-aldeoes.md') {
+foreach ($document in 'README.md','JORNADA.md','revisao-guia.md','revisao-aldeoes.md','revisao-detonados.md','PERSONALIZACAO.md') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $document) -Destination $stage
 }
+Copy-Item -LiteralPath (Join-Path $repository 'docs/manual/Guia-Aurora-2.3.pdf') -Destination $stage
 foreach ($document in 'LICENSE','THIRD_PARTY_NOTICES.md','CHANGELOG.md','licenses') {
     Copy-Item -LiteralPath (Join-Path $repository $document) -Destination $stage -Recurse
 }
@@ -96,11 +110,12 @@ try {
     $entries = @($zip.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
     foreach ($required in 'RefarmedCheats.exe','RefarmedSaveEditor.exe','MineExactLayer/RefarmedMineExact.dll',
         'MineExactLayer/VK_LAYER_REFarmed_MineExact.json','compatibility/ac93bee1.json','jornada.json',
+        'Guia-Aurora-2.3.pdf','PERSONALIZACAO.md','JORNADA.md','revisao-detonados.md',
         'LICENSE','THIRD_PARTY_NOTICES.md','Fonts/OFL-Nunito.txt','Fonts/OFL-Baloo2.txt',
         'Fonts/AuroraCampo.ttf','Fonts/AuroraTexto.ttf','OverlayAssets/icons/navigation/farm_128.png') {
         if ($entries -notcontains $required) { throw "Falta $required no pacote." }
     }
-    if ($entries -match '(^|/)(HarvestMoonBTN.*\.exe|hmbtn\.ini|ui-settings\.json|saves/)|\.(mcd|mcr|sav|state|iso|bin|pdb|sqlite3|log)$') {
+    if ($entries -match '(^|/)(HarvestMoonBTN.*\.exe|hmbtn\.ini|ui-settings\.json|visual-profiles\.json|live-shortcuts\.json|display\.json|saves/)|\.(mcd|mcr|sav|state|iso|bin|pdb|sqlite3|log)$') {
         throw 'O pacote contém um arquivo alheio à distribuição.'
     }
 }

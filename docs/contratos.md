@@ -2,7 +2,7 @@
 
 [Guia do código](guia-do-codigo.md) · [Arquitetura](arquitetura.md) · [Testes](testes.md) · [Catálogo](catalogo.md)
 
-Este guia descreve o que precisa continuar verdadeiro quando uma alteração atravessa mais de um módulo. Os valores numéricos abaixo correspondem ao código da série 2.2. Ao revisar uma build do port, confirme cada capacidade separadamente.
+Este guia descreve o que precisa continuar verdadeiro quando uma alteração atravessa mais de um módulo. Os valores numéricos abaixo correspondem ao código da série 2.3. Ao revisar uma build do port, confirme cada capacidade separadamente.
 
 ## Exemplo de rega
 
@@ -93,8 +93,9 @@ A raiz padrão fica em `%LOCALAPPDATA%\RefarmedTools`. Os planos e históricos p
 |---|---|
 | `port-path.txt` e `profiles/` | [DesktopUi](../extras/refarmed-tools/Desktop/DesktopUi.cs) lembra a instalação. ProfileStore guarda definições locais por hash do executável. |
 | `display.json` e `mapa-avisos.txt` | Escolha de telas e preferência de avisos de clima e fim de dia no mapa. |
+| `visual-profiles.json` | [VisualProfiles](../extras/refarmed-tools/Core/VisualProfiles.cs) conserva as organizações do integrado e do segundo monitor. Não armazena posições físicas nem alterações da partida. |
 | `ui-settings.json` e `live-shortcuts.json` | [PanelPreferences](../extras/refarmed-tools/Cheats/PanelCatalog.cs) guarda favoritos, parâmetros e atalhos gerais. O modo integrado mantém à parte a ficha, o endereço, o valor e as teclas de cada ação direta. |
-| `journeys.sqlite3` | JourneyStore associa cada ID de Jornada ao conteúdo serializado e à cópia anterior. Uma marca em revisão não conta como conclusão confirmada. |
+| `journeys.sqlite3` | JourneyStore associa cada ID de Jornada ao conteúdo serializado e à cópia anterior. Uma marca em revisão não conta como conclusão confirmada. O campo Faithful ausente equivale a Adaptativa. OtherRoutes preserva os demais roteiros do diário. ObservedDates separa datas acompanhadas de lacunas. |
 | `agricultura/` | [AgricultureStore](../extras/refarmed-tools/Core/AgricultureStore.cs) separa planos por Jornada e estação absoluta. O rascunho pode mudar sem substituir as previsões já publicadas. |
 | `backups/` | O [editor](../extras/refarmed-tools/SaveEditor/Program.cs) preserva o cartão antes da substituição. A recuperação afeta o cartão inteiro. |
 | `vulkan/` | Cache opcional da DLL e do manifesto para carregadores com limitações de caminho. A identificação depende do conteúdo dos dois arquivos. |

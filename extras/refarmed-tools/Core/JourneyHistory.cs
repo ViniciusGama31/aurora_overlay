@@ -13,7 +13,7 @@ public sealed record JourneyGoal(string Id, string Label, int Date, bool Repeat)
 
 /// <summary>Mantém a evolução de uma única Jornada, inclusive escolhas do jogador e recordes observados em
 /// leituras válidas.</summary>
-public sealed class JourneyHistory : IJsonOnDeserializing, IJsonOnDeserialized
+public sealed partial class JourneyHistory : IJsonOnDeserializing, IJsonOnDeserialized
 {
     /// <summary>Nomes do catálogo que podem receber uma marca em <see cref="Peaks"/>.</summary>
     public static readonly string[] Candidates = ["Ann","Elli","Karen","Mary","Popuri"];
@@ -114,6 +114,7 @@ public sealed class JourneyHistory : IJsonOnDeserializing, IJsonOnDeserialized
         if (FarmToken.Length!=0 && s.FarmToken!=FarmToken)
             throw new InvalidOperationException("A identificação da fazenda mudou. Escolha a Jornada correspondente.");
         bool changed = today != Date || FarmToken!=s.FarmToken;
+        if (today>=0 && today<JourneyRoutes.Days(Route)) changed |= ObservedDates.Add(today);
         FarmToken=s.FarmToken;
         // O dia de trabalho começa às 06:00. A madrugada ainda pertence ao ciclo iniciado na manhã anterior.
         static int Order(int minute) => minute is >=0 and <360 ? minute+1440 : minute;
@@ -134,6 +135,7 @@ public sealed class JourneyHistory : IJsonOnDeserializing, IJsonOnDeserialized
         // observados.
         if (rewind)
         {
+            ReviewRoutes(today,s.Minute,restored);
             foreach (var (key,value) in Done.ToArray())
                 if (!value.Review && (value.Date > today || value.Date == today &&
                     (Order(value.Minute)>Order(s.Minute) || restored && Order(s.Minute)>=Order(Minute))))
@@ -269,7 +271,7 @@ public sealed class JourneyStore(string path)
                 {
                     var h=JsonSerializer.Deserialize<JourneyHistory>(Column(st,i));
                     if (h is null || h.Id!=Column(st,0) || !Guid.TryParseExact(h.Id,"N",out _) ||
-                        !JourneyRoutes.Names.Contains(h.Route) || h.FarmToken is null || h.Done is null || h.Peaks is null || h.Best is null ||
+                        !JourneyRoutes.Names.Contains(h.Route) || !h.ValidRoutes || h.FarmToken is null || h.Done is null || h.Peaks is null || h.Best is null ||
                         h.SpriteOrder!=2 || h.AutoGoals is null || h.TodayObserved is null || h.StartedOn is < -1 or >= 11880 ||
                         h.Skipped is null || h.Revealed is null || h.Personal is null || h.Done.Values.Any(x=>x is null) ||
                         h.Personal.Any(x=>x is null) || h.Peaks.Values.Any(x=>x is null) || h.Date is < -1 or >= 11880 ||

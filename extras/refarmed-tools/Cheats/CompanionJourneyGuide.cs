@@ -230,13 +230,14 @@ internal sealed partial class Companion
     {
         int today=journal?.Date??-1;
         if (today<0) { Note(body,"Escolha uma Jornada para consultar a semana."); Link(body,"Ver eventos",()=>JourneyPage("Eventos")); return; }
+        if (journal is { Faithful:true } faithful) { FaithfulAgenda(body,faithful); return; }
         var row=Row(body,3);
         Link(row,"‹ Semana",()=>{agendaOffset-=7; DrawJourney();}).IsEnabled=agendaOffset>0;
         Link(row,"Hoje",()=>{agendaOffset=0; DrawJourney();});
         Link(row,"Semana ›",()=>{agendaOffset+=7;DrawJourney();});
         // Todas as datas da semana usam a mesma distribuição de metas, incluindo as tarefas remarcadas.
         var schedulePlan=JourneyReschedule.Schedule(journal!,snapshot);
-        Link(body,"Ver atrasos",()=>JourneyPage("Atrasos"));
+        Link(body,"Ver pendências",()=>JourneyPage("Atrasos"));
         for(int d=today+agendaOffset;d<today+agendaOffset+7;d++)
         {
             int year=d/120+1, season=d/30%4, day=d%30+1;
@@ -349,19 +350,44 @@ internal sealed partial class Companion
         Note(body,g.StartDay==g.EndDay ? $"Dia {g.StartDay}" : $"Dias {g.StartDay} a {g.EndDay}",12);
         if(g.Spoiler) Reveal(body,"route/"+g.Id,"etapa original",g.Title+" · "+g.Details);
         else Note(body,g.Details);
-        if(editable && journal is { } h && snapshot!=null && h.Route==route)
+        if (!editable || journal is not { } h || snapshot is null || h.Route!=route) return;
+        if (h.Faithful)
         {
-            if(JourneyReschedule.Automatic(h,g,snapshot) && h.Done.TryGetValue(g.Id,out var mark))
-                Note(body,$"Confirmado pelo jogo · {DateLabel(mark.Date)} às {JourneyTime(mark.Minute)}");
-            else if(DayIndex(g.Year,g.Season,g.StartDay)<=h.Date)
-            {
-                Link(body,h.IsDone(g.Id) ? "Reabrir etapa" : "Confirmar etapa",()=>
-                {h.Skipped.Remove(g.Id);h.Toggle(g.Id,g.Spoiler ? "Etapa especial" : g.Title);Replan(true);});
-                if(!h.IsDone(g.Id) && JourneyReschedule.Delayed(h,g))
-                    Link(body,h.Skipped.Contains(g.Id) ? "Voltar a planejar" : "Dispensar esta etapa",()=>
-                    {if(!h.Skipped.Remove(g.Id)) h.Skipped.Add(g.Id);Replan(true);});
-            }
+            Note(body,FaithfulCatalog.SourceNote(g),12);
+            if(FaithfulCatalog.IsNote(g)) return;
         }
+        int date=DayIndex(g.Year,g.Season,g.StartDay);
+        if (date>h.Date) return;
+        string key=h.Faithful ? JourneyFaithful.Key(g,date) : g.Id;
+        if (JourneyFaithful.CheckPart(h,key))
+            Note(body,"Esta parte precisa de confirmação própria. A marca do resumo foi preservada.",13);
+        if(h.Done.GetValueOrDefault(key)?.Review==true)
+        {
+            Link(body,"Revisar após carregar",()=>JourneyPage("Revisão"));
+            return;
+        }
+        if(h.AutoGoals.Contains(key) && h.IsDone(key) && h.Done.TryGetValue(key,out var mark))
+        {
+            Note(body,$"Confirmado pelo jogo · {DateLabel(mark.Date)} às {JourneyTime(mark.Minute)}");
+            return;
+        }
+        // A consulta de outro dia não pode registrar uma ocorrência diária como se fosse de hoje.
+        if (h.Faithful && FaithfulCatalog.IsRoutine(g) && date!=h.Date) return;
+        long generation=journeyGeneration;
+        Link(body,h.IsDone(key) ? "Reabrir etapa" : "Confirmar etapa",()=>
+        {
+            if(!Current(h,generation)) return;
+            h.Skipped.Remove(key);
+            h.Toggle(key,g.Spoiler ? "Etapa especial" : g.Title);
+            Replan(true);
+        });
+        if(!h.IsDone(key) && JourneyReschedule.Delayed(h,g))
+            Link(body,h.Skipped.Contains(key) ? "Voltar a planejar" : "Dispensar esta etapa",()=>
+            {
+                if(!Current(h,generation)) return;
+                if(!h.Skipped.Remove(key)) h.Skipped.Add(key);
+                Replan(true);
+            });
     }
     /// <summary>
     /// Compartilha os controles de dia e nível entre a comparação da Jornada e a consulta offline.
@@ -382,12 +408,15 @@ internal sealed partial class Companion
     /// </summary>
     private void Compare(StackPanel body)
     {
-        Note(body,"Roteiro original · resumo independente. A consulta não muda sua Jornada.");
+        Note(body,(journal?.Faithful==true ? "Detonado fiel" : "Referência adaptativa")+" · A consulta não troca sua Jornada.");
         RouteControls(body,comparisonRoute,comparisonDay,(r,d)=>{comparisonDay=d;comparisonRoute=r;DrawJourney();});
         if(journal is {Date:>=0} h) Link(body,"Voltar à data da partida",()=>
         {comparisonRoute=h.Route;comparisonDay=Math.Min(h.Date,JourneyRoutes.Days(h.Route)-1);DrawJourney();});
-        var list=JourneyRoutes.ForDay(comparisonRoute,comparisonDay/120+1,comparisonDay/30%4,comparisonDay%30+1);
-        if(list.All(g=>g.Id.StartsWith("routine-"))) Note(body,"Sem metas específicas nesta data. Veja as sugestões do Aurora em Hoje.");
+        bool faithful=journal?.Faithful==true;
+        var list=faithful ? FaithfulCatalog.ForDay(comparisonRoute,comparisonDay/120+1,comparisonDay/30%4,comparisonDay%30+1) :
+            JourneyRoutes.ForDay(comparisonRoute,comparisonDay/120+1,comparisonDay/30%4,comparisonDay%30+1);
+        if(list.Count==0) Note(body,"Dia sem instruções no detonado.");
+        else if(!faithful && list.All(g=>g.Id.StartsWith("routine-"))) Note(body,"Sem metas específicas nesta data. Veja as sugestões do Aurora em Hoje.");
         foreach(var g in list) RouteCard(body,g,comparisonRoute);
         Note(body,"Fonte externa com possíveis spoilers · "+JourneyRoutes.Source(comparisonRoute),12);
     }
@@ -400,7 +429,8 @@ internal sealed partial class Companion
         if(s?.FarmScore is int score) Meter(body,$"Fazenda · estimativa {score}%",score,100);
         else Note(body,"Fazenda · nota indisponível");
         // O progresso do roteiro exclui as tarefas de rotina que se repetem diariamente.
-        var all=JourneyRoutes.All(h.Route).Where(g=>!g.Id.StartsWith("routine-")).ToArray();
+        var all=h.Faithful ? JourneyFaithful.Objectives(h.Route).ToArray() :
+            JourneyRoutes.All(h.Route).Where(g=>!g.Id.StartsWith("routine-")).ToArray();
         int done=all.Count(g=>h.IsDone(g.Id));
         Meter(body,$"{h.Route} · {done}/{all.Length} objetivos",done,all.Length);
         // Cada pessoa conta uma vez, mesmo que tenha recebido presentes em vários dias.
@@ -432,12 +462,14 @@ internal sealed partial class Companion
         void ShowDay(string r,int date)
         {
             panel.Children.Clear();scroll.ScrollToTop();
-            Note(panel,"Jornada · roteiro original",23);
+            Note(panel,"Jornada · detonado fiel",23);
+            Note(panel,"Consulta offline · As marcações da partida permanecem intactas.",13);
             RouteControls(panel,r,date,ShowDay);
-            var list=JourneyRoutes.ForDay(r,date/120+1,date/30%4,date%30+1);
-            if(list.All(g=>g.Id.StartsWith("routine-"))) Note(panel,"Sem metas específicas para este dia.");
+            var list=FaithfulCatalog.ForDay(r,date/120+1,date/30%4,date%30+1);
+            if(list.Count==0) Note(panel,"Dia sem instruções no detonado.");
             foreach(var g in list)
             {
+                Note(panel,FaithfulCatalog.SourceNote(g),12);
                 // A consulta offline guarda a revelação no próprio controle. Mudar de página volta a ocultar o conteúdo.
                 if(g.Spoiler)
                 {

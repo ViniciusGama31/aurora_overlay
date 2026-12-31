@@ -13,11 +13,13 @@ dotnet run --project extras/refarmed-tools/Checks/Checks.csproj -c Release --no-
 
 O segundo comando executa a suíte de console. Uma falha encerra o processo com erro. O fluxo [ci.yml](../.github/workflows/ci.yml) também compila a camada nativa e executa a publicação. Nenhum teste de CI necessita do jogo ou de um cartão real.
 
-| Área | Evidência local da versão 2.2.0 | O que continua dependendo do jogo |
+| Área | Cobertura automatizada da versão 2.3.0 | O que continua dependendo do jogo |
 |---|---|---|
 | Fazenda | 67 verificações e 7.200 atualizações sintéticas com 32 animais e 1.200 grades | Posições próximas às portas, clima, eventos e transporte de animais |
 | Planejamento | 59 verificações, incluindo áreas protegidas, estimativas e edição | Comparar os valores com uma estação real, incluindo perdas e replantio |
-| Jornada | 690 datas nos quatro roteiros e 518 com etapas específicas | Oportunidades, mudanças de rotina e escolhas de história |
+| Personalização | Cinco modelos, reordenação, ocultação, cópia, sincronização, dados inválidos e recuperação | Navegação com atalhos e foco em duas telas |
+| Jornada fiel | 690 datas, 515 com ações específicas, 140 com rotina sem ações específicas, 21 com notas isoladas e 14 vazias. Troca de roteiro, revisão, falha de gravação e balanços | Conferir evidências condicionais, interação e restauração na partida |
+| Jornada adaptativa | 690 datas nos quatro roteiros e 518 com etapas específicas | Oportunidades, mudanças de rotina e escolhas de história |
 | Telas | Destinos, desconexão simulada e configuração | Foco com teclado e controle físico, escala, monitores reposicionados e cabo desconectado |
 | Saves e catálogo | Cartão sintético, preservação de diários, campos, filtros e efeitos | Compatibilidade de diários de outras versões |
 | Minas | Geração de grades, restrições e transições de estado | Confirmar no renderizador as células entregues e a troca de andar |
@@ -38,6 +40,13 @@ O diagnóstico inspeciona a identidade, verifica a capacidade do perfil e exerci
 Não execute operações de exercício ou escrita em uma partida pessoal. Se for preciso reproduzir um problema no jogo, trabalhe em uma instalação isolada com um cartão de teste.
 
 ## Roteiro de aceitação manual
+
+1. Abra uma Jornada 2.2 de teste. Selecione Adaptativa e Fiel no mesmo dia. Confirme o plantio do Normal e confira a mesma marca ao voltar. Uma tarefa de hoje não deve concluir outra do dia seguinte.
+2. No segundo dia do Ultimate, confira a galinha e as três rações separadamente. Na virada de outono para inverno, verifique o balanço, carregue um estado anterior e revise as marcações.
+3. Teste Essencial no integrado e Completo no segundo monitor. Oculte a aba ativa, recupere-a por Mais, cancele uma mudança e reinicie depois de aplicar outra. Confira a cópia, a sincronização e o retorno às configurações independentes.
+4. Mantenha uma direção pressionada enquanto interage com o painel. Teste teclado e controle físico, mudança de área, desconexão e retorno do monitor, escalas de 100% e 125% e restauração da janela ao fechar.
+
+### Demais funcionalidades
 
 - [ ] Abrir o launcher sem o jogo e ler o Guia e o roteiro offline.
 - [ ] Carregar uma partida solo e comparar hora, dinheiro, energia e fadiga.

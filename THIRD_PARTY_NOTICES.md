@@ -17,6 +17,6 @@ No código-fonte, a pasta das fontes é `extras/refarmed-tools/Cheats/Fonts`. No
 - O manual, as capturas e a arte fornecida para o painel ilustram a interface do Aurora. Marcas, personagens, conteúdo do jogo e material de terceiros permanecem com seus titulares. A MIT do código não concede direitos sobre essas obras.
 - O [guia brasileiro de Back to Nature](https://harvestmoonbtn.com.br/home) serviu de referência para o calendário, os quatro roteiros, os eventos e os códigos. Os comentários de revisão e as fichas identificam outras fontes, entre elas [Ushi No Tane](https://fogu.com/) e Gaming Guides by EHM.
 - Os identificadores, regras e reações usam referências técnicas do [hmbtn-decomp](https://github.com/coalslav/hmbtn-decomp) e do ReFarmed. O [PSX-SPX](https://psx-spx.consoledev.net/dev/ps1/sio/controllersandmemorycards/memory-card-data-format/) documenta o formato do cartão PlayStation.
-- Veja também `revisao-guia.md`, `revisao-aldeoes.md` e `JORNADA.md`, no diretório do complemento ou junto dos executáveis. As páginas externas têm políticas próprias e podem conter spoilers.
+- Veja também `revisao-guia.md`, `revisao-aldeoes.md`, `revisao-detonados.md` e `JORNADA.md`, no diretório do complemento ou junto dos executáveis. As páginas externas têm políticas próprias e podem conter spoilers.
 
 Este projeto é independente, feito por fãs. Não inclui o jogo, o executável do port, BIOS, imagens de disco, cartões ou estados de jogadores.

@@ -58,15 +58,24 @@ internal sealed partial class IntegratedWindow
         var brand=(DockPanel)titlePlaque.Child;
         bool inline=!IsDashboard && ActualWidth>=940;
         // O cartão tem um único pai no WPF. Remova-o da área anterior antes de encaixá-lo na outra.
-        if (inline && summaryCard.Parent!=brand)
+        if (IsDashboard)
         {
-            sideGrid.Children.Remove(summaryCard);
+            if (summaryCard.Parent != root)
+            {
+                if (summaryCard.Parent is Panel owner) owner.Children.Remove(summaryCard);
+                Grid.SetColumnSpan(summaryCard, 2);
+                root.Children.Add(summaryCard);
+            }
+        }
+        else if (inline && summaryCard.Parent!=brand)
+        {
+            if (summaryCard.Parent is Panel owner) owner.Children.Remove(summaryCard);
             DockPanel.SetDock(summaryCard,Dock.Right);
             brand.Children.Insert(0,summaryCard);
         }
         else if (!inline && summaryCard.Parent!=sideGrid)
         {
-            brand.Children.Remove(summaryCard);
+            if (summaryCard.Parent is Panel owner) owner.Children.Remove(summaryCard);
             DockPanel.SetDock(summaryCard,Dock.Top);
             sideGrid.Children.Insert(1,summaryCard);
         }

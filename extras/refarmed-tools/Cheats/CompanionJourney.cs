@@ -85,6 +85,9 @@ internal sealed partial class Companion
         if (writeError.Length==0) journal=null;
         else { status.Text=writeError; readingJourney=false; }
         snapshot=null;
+        journeyGeneration++;
+        journeySummary=null;
+        pendingExpanded=showUncertain=false;
         locations.Clear();
         sessionReveals.Clear();
         batchPreview=null;
@@ -103,9 +106,17 @@ internal sealed partial class Companion
     /// </summary>
     private void StartJourney(JourneyHistory h)
     {
+        // A lista de históricos é uma fotografia do SQLite. A sessão aberta pode ter
+        // observado outro dia ou feito uma marcação enquanto essa lista estava visível.
+        if (journal?.Id==h.Id)
+        {
+            if (readingJourney) { JourneyPage("Hoje"); return; }
+            h=journal;
+        }
         if (journal!=null) DisconnectJourney();
         if (writeError.Length>0) { DrawJourney(); return; }
         journal=h;
+        journeyGeneration++;
         readingJourney=true;
         lastRestore=game?.JourneyRestores??0;
         nextJourneyRead=0;
@@ -131,6 +142,7 @@ internal sealed partial class Companion
             if (writeError.Length!=0)
             {
                 integrated?.Advise("Histórico não salvo",writeError);
+                integrated?.SetStatus("Histórico não salvo. "+writeError);
                 if (integratedTab=="Jornada") DrawJourney(true);
             }
         }
@@ -181,7 +193,7 @@ internal sealed partial class Companion
             // Inclua aqui toda entrada que possa alterar uma recomendação. Leituras repetidas evitam
             // reconstruir o plano.
             var hash=new HashCode();
-            hash.Add(s.Options);
+            hash.Add((journal.Id,journal.Route,journal.Faithful,s.Options));
             if(integratedTab=="Jornada" && journeyView=="Economia") hash.Add(OptionsPending(s.Options));
             hash.Add((s.Year,s.Season,s.Day,s.Minute,s.Weather,s.Weekday,s.Money,s.Stamina,s.Fatigue));
             hash.Add((s.ToWater,s.ToHarvest,s.FarmScore,s.Recipes,s.Berries,s.MysticBerry,s.Married,s.Engaged,s.BagToken));
@@ -208,10 +220,17 @@ internal sealed partial class Companion
             // mesmo que um anterior já tenha detectado mudanças.
             dirty|=journal.Observe(s,restored);
             dirty|=JourneyRoutine.Observe(journal,s,previous);
-            dirty|=JourneyReschedule.Observe(journal,s);
+            dirty|=JourneyFaithful.Observe(journal,s);
             if (newDay || previous==null)
             {
-                comparisonDay=Math.Clamp(journal.Date,0,JourneyRoutes.Days(journal.Route)-1);
+                journeyGeneration++;
+                pendingExpanded=showUncertain=false;
+                // Não troque o dia de uma comparação aberta, mesmo após recuperar uma leitura.
+                if (journeyView!="Roteiro" || integratedTab!="Jornada")
+                {
+                    comparisonRoute=journal.Route;
+                    comparisonDay=Math.Clamp(journal.Date,0,JourneyRoutes.Days(comparisonRoute)-1);
+                }
                 if (newDay)
                 {
                     agendaOffset=backlogPage=0;
@@ -221,7 +240,7 @@ internal sealed partial class Companion
                     if(integratedTab=="Jornada" && integrated!=null) integrated.PageOffset=0;
                 }
             }
-            Replan();
+            Replan(refreshContext:newDay || previous==null);
             if (restored) integrated?.SetStatus("Estado carregado. Confira a revisão das marcações.");
         }
         catch (Exception ex) when (Expected(ex)) { MissingReading(ex.Message); }
@@ -233,6 +252,8 @@ internal sealed partial class Companion
     private void MissingReading(string reason)
     {
         bool changed=snapshot!=null || readingError!=reason;
+        if (changed) journeyGeneration++;
+        journeySummary=null;
         snapshot=null;
         hasPlan=false;
         readingError=reason;
@@ -244,25 +265,26 @@ internal sealed partial class Companion
     }
 
     /// <summary>Recalcula as tarefas e os presentes, preservando as consultas que o jogador está lendo.</summary>
-    private void Replan(bool user=false)
+    private void Replan(bool user=false,bool refreshContext=false)
     {
         if (journal is { } h && snapshot is { } s)
         {
             plan=Build(h,s,locations);
-            var next=plan.Next(h);
-            int done=plan.Tasks.Count(t=>t.Automatic || h.IsDone(t.Key));
-            int total=plan.Tasks.Count(t=>!t.Routine || h.IsDone(t.Key) || !h.Skipped.Contains(t.Key));
+            journeySummary=JourneySummary.From(h,plan);
+            var next=journeySummary.Next;
             var deadline=next is { End:>=0 } ? $"Até {JourneyTime(next.End)} · " : "";
-            int reviews=h.Done.Values.Count(x=>x.Review);
-            integrated?.Advise(deadline+(next?.Title??(done==total ? "Tarefas concluídas" : "Conferir agenda e pendências")),
-                writeError.Length>0 ? writeError : $"{h.Route} · {PanelCatalog.FormatTime((uint)s.Minute,integratedClock24)} · {done}/{total} tarefas · {h.Peaks.Count}/5 recordes"+
-                (reviews>0 ? $" · {reviews} para revisar" : ""));
+            int reviews=h.Done.Values.Count(v=>v.Review);
+            string info=h.Faithful ? $"{h.Route} · Fiel · {journeySummary.Progress}" :
+                $"{h.Route} · {PanelCatalog.FormatTime((uint)s.Minute,integratedClock24)} · {journeySummary.Progress} · {h.Peaks.Count}/5 recordes";
+            integrated?.Advise(deadline+journeySummary.Headline,
+                writeError.Length>0 ? writeError : info+(reviews>0 ? $" · {reviews} para revisar" : ""));
+            if (user) nextIntegratedRefresh=0;
         }
         if (user) { dirty=true; writeError=""; }
         if (writeError.Length==0) SaveHistory();
         // Listas com filtros e consultas permanecem abertas entre leituras. Uma edição explícita
         // pode atualizar a página imediatamente para mostrar o resultado ao usuário.
-        if (integratedTab=="Jornada" && (user || journeyView is not ("Pessoas" or "Metas" or "Roteiro" or "Eventos" or "Jornadas" or "Itens")))
+        if (integratedTab=="Jornada" && (user || refreshContext || journeyView is not ("Pessoas" or "Metas" or "Roteiro" or "Eventos" or "Jornadas" or "Preferências" or "Itens")))
             DrawJourney(true);
     }
 
@@ -278,7 +300,12 @@ internal sealed partial class Companion
             focusKey=task.Key;
             JourneyPage("Tarefa");
         }
-        else JourneyPage(journal==null ? "Jornadas" : "Hoje");
+        else
+        {
+            // Voltar pela aba principal sempre mostra o seletor. Voltar de uma ficha conserva o ponto de leitura.
+            journeyScroll.Remove("Hoje");
+            JourneyPage(journal==null ? "Jornadas" : "Hoje");
+        }
     }
     /// <summary>
     /// Abre a ficha individual a partir da enciclopédia ou da seleção de um cartão no mapa social.
@@ -294,8 +321,9 @@ internal sealed partial class Companion
     {
         ManualNavigation();
         if (integrated is null) return;
-        if (integratedTab=="Jornada") journeyScroll[journeyView]=integrated.PageOffset;
+        if (integratedTab=="Jornada") journeyScroll[journeyView]=page=="Hoje" && journeyView=="Hoje" ? 0 : integrated.PageOffset;
         integratedTab="Jornada";
+        if (journal==null && page is ("Hoje" or "Atrasos" or "Progresso" or "Rotina" or "Metas")) page="Jornadas";
         if(page!=journeyView) searchText="";
         journeyView=page;
         DrawJourney();
@@ -337,11 +365,15 @@ internal sealed partial class Companion
         try
         {
             double offset=retain ? integrated.PageOffset : journeyView is "Hoje" or "Pessoas" or "Eventos" ? journeyScroll.GetValueOrDefault(journeyView) : 0;
-            var body=PrepareIntegratedPage("Jornada · "+(journeyView=="Ficha" ? selectedPerson : journeyView=="Jornadas" ? "Perfis" : journeyView));
-            var nav=Row(body,3);
-            foreach(string name in new[]{"Hoje","Agenda","Pessoas","Roteiro","Presentes","Progresso"})
-                Link(nav,name=="Presentes" ? "Rodada" : name=="Progresso" && journeyView=="Ficha" ? "Balanço" : name,
-                    ()=>JourneyPage(name),journeyView==name);
+            var pageTitle=journeyView switch
+            {
+                "Ficha" => selectedPerson, "Jornadas" => "Perfis", "Atrasos" => "Pendências",
+                _ => journeyView
+            };
+            var body=PrepareIntegratedPage("Jornada · "+pageTitle);
+            if (journal is { } active && journeyView is ("Hoje" or "Rotina"))
+                DrawJourneyMode(body,active);
+            DrawJourneyNavigation(body);
             if (writeError.Length>0)
             {
                 Note(body,writeError);
@@ -352,6 +384,7 @@ internal sealed partial class Companion
             if (readingError.Length>0 && journal!=null) Note(body,readingError);
             switch (journeyView)
             {
+                case "Preferências" when journal!=null: SelectRoute(body,journal); break;
                 case "Jornadas": Profiles(body); break;
                 case "Pessoas": PersonList(body); break;
                 case "Ficha": PersonDetails(body); break;
@@ -373,8 +406,7 @@ internal sealed partial class Companion
                 case "Atrasos" when journal!=null: Backlog(body,journal); break;
                 default: Profiles(body); break;
             }
-            var more=Row(body,3);
-            foreach (var tab in new[]{"Eventos","Metas","Jornadas"}) Link(more,tab,()=>JourneyPage(tab),tab==journeyView);
+
             if (offset>0) integrated.PageOffset=offset;
         }
         finally { refreshingJourney=false; }
@@ -387,7 +419,10 @@ internal sealed partial class Companion
     {
         Note(body,"Escolha o histórico desta partida. Cada Jornada tem um código próprio. Ao trocar de diário, selecione o histórico correspondente.");
         if (journal!=null)
+        {
+            Link(body,"Modo e detonado · "+journal.Route+" · "+ModeName(journal),()=>JourneyPage("Preferências"));
             Link(body,"Desvincular · "+journal.Id[..6],()=>{DisconnectJourney(); DrawJourney();});
+        }
         try
         {
             var profiles=journeyStore.Load();
@@ -397,9 +432,13 @@ internal sealed partial class Companion
         }
         catch(Exception e) when(Expected(e) || e is DllNotFoundException) { Note(body,"Histórico indisponível · "+e.Message); return; }
         Note(body,"Criar nova Jornada",18);
+        var choice=Row(body,2);
+        Link(choice,"Adaptativa",()=>{creatingFaithful=false;DrawJourney(true);},!creatingFaithful);
+        Link(choice,"Fiel ao detonado",()=>{creatingFaithful=true;DrawJourney(true);},creatingFaithful);
+        Note(body,"Escolha o modo acima e o detonado abaixo.",13);
         var row=Row(body,2);
         foreach (string name in JourneyRoutes.Names)
-            Link(row,name+" · "+JourneyRoutes.Days(name)+" dias",()=>StartJourney(new(){ Route=name }));
+            Link(row,name+" · "+JourneyRoutes.Days(name)+" dias",()=>StartJourney(new(){ Route=name,Faithful=creatingFaithful,RouteVersion="2.3.0" }));
     }
 
     /// <summary>
@@ -407,22 +446,37 @@ internal sealed partial class Companion
     /// </summary>
     private void Checklist(StackPanel body,JourneyHistory h,bool routine=false)
     {
-        if (snapshot==null) { Note(body,"Abra uma partida para atualizar o checklist."); return; }
-        Note(body,$"{DateLabel(h.Date)} · {PanelCatalog.FormatTime((uint)h.Minute,integratedClock24)} · {h.Route} · {h.Id[..6]}",13);
+        if (snapshot==null || journeySummary is null) { Note(body,"Abra uma partida para atualizar o checklist."); return; }
+        Note(body,$"{DateLabel(h.Date)} · {PanelCatalog.FormatTime((uint)h.Minute,integratedClock24)} · {h.Id[..6]}",13);
+        if (journeySummary.Finished) { FinalBalance(body,h); PastPanel(body,h); return; }
         if (h.Date>=JourneyRoutes.Days(h.Route)) Note(body,"Fim do roteiro. O Aurora continua sugerindo metas.");
         var chores=plan.Tasks.Where(t=>t.Routine).ToList();
         bool Dismissed(DailyTask t)=>t.Routine && !h.IsDone(t.Key) && h.Skipped.Contains(t.Key);
         int finished=chores.Count(t=>t.Automatic || h.IsDone(t.Key));
         int skipped=chores.Count(Dismissed);
-        var filters=Row(body,3);
-        Link(filters,"Rotina",()=>JourneyPage("Rotina"),routine);
-        Link(filters,"Atrasos",()=>JourneyPage("Atrasos"));
-        Link(filters,"+ Objetivo",()=>JourneyPage("Metas"));
-        if(!routine) Link(body,"Economia · "+Score(snapshot.Money)+" G"+(snapshot.Options.HardMode ? " · Difícil" : ""),()=>JourneyPage("Economia"));
-        Meter(body,$"Rotina de hoje · {finished}/{chores.Count-skipped}"+(skipped>0 ? $" · {skipped} dispensadas" : ""),finished,chores.Count-skipped);
-        if(h.SkippedDays>0) Note(body,h.SkippedDays==1 ? "Um dia sem leitura. Veja o roteiro em Atrasos." :
-            $"{h.SkippedDays} dias sem leitura. Veja o roteiro em Atrasos.",13);
-        if (snapshot.ToWater==null) Note(body,"Volte ao campo para conferir a rega e a colheita.",13);
+        if (h.Faithful)
+        {
+            if (routine && chores.Count==0) Note(body,"O detonado não indica tarefas recorrentes para esta data.");
+            if (!routine)
+            {
+                if (journeySummary.Total>0) Meter(body,journeySummary.Progress,journeySummary.Done,journeySummary.Total);
+                else Note(body,journeySummary.Headline);
+                if(skipped>0) Link(body,$"Rotina · {skipped} dispensadas",()=>JourneyPage("Rotina"));
+            }
+        }
+        else
+        {
+            var filters=Row(body,3);
+            Link(filters,"Rotina",()=>JourneyPage("Rotina"),routine);
+            Link(filters,"Pendências",()=>JourneyPage("Atrasos"));
+            Link(filters,"+ Objetivo",()=>JourneyPage("Metas"));
+            if(!routine) Link(body,"Economia · "+Score(snapshot.Money)+" G"+(snapshot.Options.HardMode ? " · Difícil" : ""),()=>JourneyPage("Economia"));
+            if (chores.Count>skipped)
+                Meter(body,$"Rotina de hoje · {finished}/{chores.Count-skipped}"+(skipped>0 ? $" · {skipped} dispensadas" : ""),finished,chores.Count-skipped);
+            if(h.SkippedDays>0) Note(body,h.SkippedDays==1 ? "Um dia sem leitura. Veja o roteiro em Pendências." :
+                $"{h.SkippedDays} dias sem leitura. Veja o roteiro em Pendências.",13);
+            if (snapshot.ToWater==null) Note(body,"Volte ao campo para conferir a rega e a colheita.",13);
+        }
         // As ações dispensadas continuam acessíveis em Rotina para que o usuário possa reincluí-las.
         var displayed=routine ? chores : plan.Tasks.Where(t=>!Dismissed(t));
         foreach (var group in displayed.GroupBy(t=>Dismissed(t) ? "Dispensadas hoje" : t.Automatic || h.IsDone(t.Key) ? "Concluídas" :
@@ -438,12 +492,14 @@ internal sealed partial class Companion
                 check.IsEnabled=!t.Automatic;
                 check.ToolTip=t.Automatic ? "Confirmado pelo jogo nesta Jornada" : t.Key.Contains("/gift/") ? "Confirmar ou desfazer entrega do presente" : "Marcar ou desfazer manualmente";
                 line.Children.Add(check);
-                string state=t.Automatic ? "Jogo · " : h.Done.GetValueOrDefault(t.Key)?.Review==true ? "Revisar · " : h.IsDone(t.Key) ? "Manual · " : "";
+                string state=t.Automatic ? "Jogo · " : h.Done.GetValueOrDefault(t.Key)?.Review==true ? "Revisar · " : h.IsDone(t.Key) ? "Manual · " :
+                    JourneyFaithful.CheckPart(h,t.Key) ? "Conferir · " : "";
                 Link(line,state+(WindowLabel(t.Start,t.End)+" "+t.Title).Trim(),()=>{taskSource=journeyView; focusKey=t.Key; JourneyPage("Tarefa");});
                 body.Children.Add(line);
             }
         }
         if(routine) Link(body,"Ver todas as tarefas de hoje",()=>JourneyPage("Hoje"));
+        else if (h.Faithful) { FaithfulNotes(body,h); PastPanel(body,h); }
         else Link(body,"Ver casamento",()=>JourneyPage("Progresso"));
     }
 
@@ -453,6 +509,7 @@ internal sealed partial class Companion
     private void Backlog(StackPanel body,JourneyHistory h)
     {
         if (snapshot==null) { Note(body,"Abra a partida para atualizar os atrasos."); return; }
+        if (h.Faithful) { PastPanel(body,h); Link(body,"Voltar ao dia",()=>JourneyPage("Hoje")); return; }
         var pending=JourneyReschedule.Schedule(h,snapshot).Pending;
         Note(body,$"{pending.Count} etapas para conferir · {h.Route}",17);
         Note(body,"A rotina recomeça diariamente. Metas recuperáveis entram na agenda. Datas fixas continuam no calendário original.",13);
@@ -486,9 +543,10 @@ internal sealed partial class Companion
     /// <summary>Aplica uma marcação do usuário à tarefa do dia e reflete a mudança no plano.</summary>
     private void ToggleDaily(JourneyHistory h,DailyTask task)
     {
-        if (snapshot==null || task.Automatic || journal!=h || !plan.Tasks.Contains(task)) return;
+        if (snapshot==null || task.Automatic || journal!=h || !plan.Tasks.Any(t=>ReferenceEquals(t,task))) return;
+        if (h.Done.GetValueOrDefault(task.Key)?.Review==true) { JourneyPage("Revisão"); return; }
         h.Skipped.Remove(task.Key);
-        h.Toggle(task.Key,task.Title);
+        h.Toggle(task.Key,task.Goal?.Spoiler==true ? "Etapa especial do roteiro" : task.Title);
         // O evento possui uma chave geral e uma tarefa datada. Ao desfazer, preserve
         // uma eventual confirmação feita em outro dia.
         if (task.Event is string id)
@@ -509,6 +567,8 @@ internal sealed partial class Companion
         Note(body,t.Title,19);
         Note(body,(WindowLabel(t.Start,t.End)+" "+t.Reason).Trim());
         if (t.Later && t.End>=0 && Clock(h.Minute)>Clock(t.End)) Note(body,"Horário encerrado.");
+        if (JourneyFaithful.CheckPart(h,t.Key))
+            Note(body,"Há uma confirmação de uma etapa mais ampla. Confira esta parte separadamente.",14);
         if (t.Goal!=null) RouteCard(body,t.Goal,h.Route,false);
         if (t.Person!=null) Link(body,"Abrir ficha de "+t.Person,()=>OpenPerson(t.Person));
         if (t.Event!=null) Link(body,"Abrir evento",()=>OpenEvent(t.Event));
@@ -517,11 +577,14 @@ internal sealed partial class Companion
         if(t.Routine && !h.IsDone(t.Key) && !t.Automatic)
             Link(body,h.Skipped.Contains(t.Key) ? "Incluir novamente hoje" : "Dispensar só hoje",()=>
             {
+                if (journal!=h || !plan.Tasks.Any(row=>ReferenceEquals(row,t))) return;
                 if(!h.Skipped.Remove(t.Key)) h.Skipped.Add(t.Key);
                 Replan(true);
                 JourneyPage(taskSource);
             });
-        if (!t.Automatic) Link(body,h.IsDone(t.Key) ? "Reabrir" : t.Key.Contains("/gift/") ? "Confirmar entrega" : "Concluir manualmente",()=>ToggleDaily(h,t));
+        if (h.Done.GetValueOrDefault(t.Key)?.Review==true)
+            Link(body,"Revisar após carregar",()=>JourneyPage("Revisão"));
+        else if (!t.Automatic) Link(body,h.IsDone(t.Key) ? "Reabrir" : t.Key.Contains("/gift/") ? "Confirmar entrega" : "Concluir manualmente",()=>ToggleDaily(h,t));
         else if(h.Done.TryGetValue(t.Key,out var mark))
             Note(body,$"Confirmado pelo jogo · {DateLabel(mark.Date)} às {JourneyTime(mark.Minute)}");
         else Note(body,"Objetivo atendido na leitura atual.");
@@ -533,12 +596,21 @@ internal sealed partial class Companion
     private void Review(StackPanel body,JourneyHistory h)
     {
         Note(body,"Revisar após carregar. Confirme apenas o que continua válido.");
+        long generation=journeyGeneration;
         foreach (var (key,mark) in h.Done.Where(v=>v.Value.Review))
         {
             Note(body,$"{DateLabel(mark.Date)} · {JourneyTime(mark.Minute)} · {mark.Label}");
+            // Uma confirmação de um dia futuro não é uma conclusão válida no diário restaurado.
+            // Permita remover o registro ou esperar até a data em que a tarefa possa ser revista.
+            if (mark.Date>h.Date)
+            {
+                Note(body,"Registro posterior à data atual. Aguarde a data ou reabra a tarefa.",13);
+                Link(body,"Reabrir",()=>{if(!Current(h,generation)) return; h.Done.Remove(key); h.AutoGoals.Remove(key); Replan(true);});
+                continue;
+            }
             var row=Row(body,2);
-            Link(row,"Confirmar",()=>{h.Done[key]=mark with {Review=false}; Replan(true);});
-            Link(row,"Reabrir",()=>{h.Done.Remove(key); h.AutoGoals.Remove(key); Replan(true);});
+            Link(row,"Confirmar",()=>{if(!Current(h,generation)) return; h.Done[key]=new(h.Date,h.Minute,mark.Label); h.AutoGoals.Remove(key); Replan(true);});
+            Link(row,"Reabrir",()=>{if(!Current(h,generation)) return; h.Done.Remove(key); h.AutoGoals.Remove(key); Replan(true);});
         }
         Link(body,"Voltar ao dia",()=>JourneyPage("Hoje"));
     }

@@ -46,6 +46,9 @@ JourneyBookChecks.Run();
 JourneyChecks.Run();
 JourneyRescheduleChecks.Run();
 JourneyRoutineChecks.Run();
+FaithfulCatalogChecks.Run();
+FaithfulJourneyChecks.Run();
+VisualProfileChecks.Run();
 // As cadeias intercaladas e o diário ausente entre 1 e 3 expõem implementações que presumem blocos contíguos.
 byte[] original = EmptyCard();
 AddDiary(original, 0, [1, 5, 2, 7]);

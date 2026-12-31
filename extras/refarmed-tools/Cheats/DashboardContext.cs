@@ -39,6 +39,20 @@ internal sealed class DashboardContext
     /// <summary>Indica que a Jornada deve abrir a rotina de cuidados em um dos abrigos.</summary>
     internal bool AnimalCare => current is Place.Coop or Place.Barn;
 
+    // O filtro é aplicado só às transições. Um atalho explícito pode consultar uma aba recolhida.
+    private VisualLayout? profile;
+    internal VisualLayout? Profile
+    {
+        get => profile;
+        set
+        {
+            if (ReferenceEquals(profile, value)) return;
+            profile = value;
+            // Uma sugestão criada antes da mudança não pode reabrir uma aba recém-ocultada.
+            autoTab = returnTab = offered = null;
+        }
+    }
+
     /// <summary>Encerra o acompanhamento da área e descarta ofertas vinculadas à sessão anterior.</summary>
     internal void Reset()
     {
@@ -178,6 +192,11 @@ internal sealed class DashboardContext
         // Restaura somente o que o próprio Aurora abriu e que o jogador não substituiu.
         string? restore = autoTab == activeTab ? returnTab : null;
         autoTab = returnTab = null;
+        if (Profile is { } profile)
+        {
+            if (desired != null && !profile.AllowsAutomatic(desired)) desired = null;
+            if (restore != null && !profile.AllowsAutomatic(restore)) restore = null;
+        }
         // Se o usuário estiver editando algo, ofereça apenas um atalho e preserve a aba atual.
         if (busy)
         {

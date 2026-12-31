@@ -64,6 +64,16 @@ flowchart TD
 
 O [planejador agrícola](../extras/refarmed-tools/Core/AgriculturePlanning.cs) recebe o terreno, os recursos e os limites escolhidos. Áreas editadas à mão ficam protegidas. Publicar previsões na Jornada muda o planejamento local. A rega real passa por uma [ação separada](../extras/refarmed-tools/Core/OutdoorWatering.cs).
 
+## Uma Jornada e quatro roteiros
+
+O diário aberto define a partida. A escolha entre Adaptativa e Fiel pertence a esse diário. Uma troca de detonado guarda as marcações, dispensas, dias observados e confirmações automáticas da rota anterior. A aplicação consulta novamente a fazenda e recalcula as evidências. O identificador da Jornada permanece o mesmo para que reservas e planos agrícolas continuem associados à partida.
+
+Na opção fiel, o calendário editorial determina o conteúdo de Hoje e da Agenda. A leitura atual filtra atividades cujo pré-requisito conhecido está ausente. O resumo reúne a próxima ação e o total de tarefas. O cabeçalho e o segundo monitor reutilizam esse resultado. Uma mudança de contexto invalida cliques antigos, inclusive ao mudar de dia com uma tarefa de mesmo nome.
+
+## Aparência independente da partida
+
+O editor trabalha em um rascunho. O jogador aplica a organização ao integrado, ao segundo monitor ou a ambos. A cópia usa a ordem lógica dos itens. A sincronização mantém uma organização compartilhada e permite recuperar a anterior ao separar as telas. Ocultar uma ferramenta restringe a abertura por contexto, mas o usuário ainda pode chamá-la pelo atalho. A preferência visual não contém comandos, valores de cheats nem identificadores de partidas.
+
 ## Limites entre consulta, comando e gravação
 
 1. **Consulta.** O launcher identifica o executável e a disponibilidade das funções. Uma sessão sem perfil compatível continua permitindo o uso das páginas offline.
