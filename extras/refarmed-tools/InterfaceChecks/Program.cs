@@ -48,6 +48,9 @@ internal static partial class Program
                 panel.Width = width;
                 panel.Height = height;
                 panel.SetDashboard(dashboard);
+                Pump(panel);
+                // O limite de janela do Windows pode ser menor que o monitor simulado no CI.
+                Console.WriteLine($"Área solicitada {width} × {height} · janela {panel.ActualWidth} × {panel.ActualHeight}");
                 Native.Rect? baseline = null;
                 foreach (string theme in AuroraStyle.Themes)
                 foreach (string menu in VisualLayout.NavigationModes)

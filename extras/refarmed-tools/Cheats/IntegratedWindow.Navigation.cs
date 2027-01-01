@@ -94,7 +94,11 @@ internal sealed partial class IntegratedWindow
         bool grid = menu.Navigation == VisualLayout.Icons;
         bool lateral = menu.Navigation == VisualLayout.Rail;
         int columns = Math.Clamp((int)(usable / (grid ? 108 : 95)), 3, 9);
-        int limit = lateral ? 0 : (grid ? Math.Min(9, columns * (usable < 550 ? 2 : 3)) : columns) - 1;
+        // Em uma ferramenta baixa, uma segunda fileira de ícones pode empurrar a
+        // tarefa de Hoje para fora da área clicável. Mantenha Todas na mesma faixa.
+        bool shortPanel = sideGrid.ActualHeight is > 0 and < 400;
+        int rows = !grid || shortPanel ? 1 : usable < 550 ? 2 : 3;
+        int limit = lateral ? 0 : Math.Min(9, columns * rows) - 1;
         string[] targets = [..menu.Visible(VisualLayout.Menu).Take(limit), "Mais"];
         if (!nav.Children.Cast<Button>().SequenceEqual(targets.Select(k => tabs[k])))
         {

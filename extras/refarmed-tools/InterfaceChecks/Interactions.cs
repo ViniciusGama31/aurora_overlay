@@ -47,7 +47,7 @@ internal static partial class Program
         var center = task.TranslatePoint(new Point(task.ActualWidth / 2, task.ActualHeight / 2), panel);
         // IsVisible sozinho não acusa uma tarefa escondida pela rolagem ou por outro bloco.
         var hit = panel.InputHitTest(center) as DependencyObject;
-        Check(hit != null && (hit == task || task.IsAncestorOf(hit)), id + " · primeira tarefa acessível");
+        Check(hit != null && (hit == task || task.IsAncestorOf(hit)), $"{id} · primeira tarefa acessível · janela {panel.ActualWidth} × {panel.ActualHeight}, centro {center}, alvo {hit?.GetType().Name}");
     }
 
     private static void CheckBoard(BoardEditor editor, Func<BoardLayout> draft)

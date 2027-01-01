@@ -24,6 +24,19 @@ internal static partial class Program
         }
         CheckTabs(panel, output, layout);
 
+        // Reproduz o recorte de uma janela vertical em um desktop de teste baixo.
+        // A primeira tarefa deve receber o clique sem rolar, inclusive com a moldura.
+        foreach (int width in new[] { 1024, 819 })
+        {
+            panel.Width = width;
+            panel.Height = 768;
+            panel.SetDashboard(true);
+            Pump(panel);
+            Prepare(panel, layout with { Style = new AuroraStyle { Theme = AuroraStyle.Wood },
+                Navigation = VisualLayout.Icons });
+            CheckPanel(panel, $"{width}x768 · grade compacta");
+        }
+
         foreach (var (width, height, dual) in Sizes)
         {
             panel.Width = width;
