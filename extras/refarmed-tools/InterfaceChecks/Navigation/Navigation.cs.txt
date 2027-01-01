@@ -1,0 +1,244 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Refarmed.Tools.Desktop;
+using CheatEffect = Refarmed.Tools.Cheats.Effect;
+
+namespace Refarmed.Tools.Cheats;
+
+// Compilado por run.ps1 somente na cópia de teste. Esses testes usam controles reais,
+// sem abrir a janela do launcher que daria início ao acompanhamento do processo.
+internal sealed partial class Companion
+{
+    private static int checks;
+    private static void Expect(bool condition, string label)
+    {
+        if (!condition) throw new InvalidOperationException(label);
+        Console.WriteLine($"OK · {++checks} · {label}");
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject node) where T : DependencyObject
+    {
+        if (node is T value) yield return value;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            foreach (var child in Descendants<T>(VisualTreeHelper.GetChild(node, i)))
+                yield return child;
+    }
+
+    [STAThread]
+    public static int Main()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        try
+        {
+            Expect(DesktopUi.Storage.StartsWith(AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase), "pasta isolada");
+            new Companion(DesktopUi.Storage).VerifyNavigation();
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return 1;
+        }
+        finally { app.Shutdown(); }
+    }
+
+    private void VerifyNavigation()
+    {
+        integrated = new IntegratedWindow(OpenIntegratedTab, () => { }, () => { }, DesktopUi.Storage)
+        {
+            Width = 1366, Height = 720, Left = -32000, Top = -32000, ClosingAllowed = true,
+            QuickNavigate = OpenQuick, TogglePin = PinTool, OpenPerson = OpenPerson
+        };
+        var window = integrated;
+        window.Show();
+        ApplyAppearance(true, false);
+
+        // Aplicar o modelo antes de consultar listas virtualizadas e a posição de rolagem.
+        void Pump()
+        {
+            window.UpdateLayout();
+            Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            window.UpdateLayout();
+        }
+
+        void Click(string text)
+        {
+            Pump();
+            var target = Descendants<Button>(window.ContentPanel)
+                .FirstOrDefault(x => x.IsVisible && x.IsEnabled && Equals(x.Content, text))
+                ?? throw new InvalidOperationException($"Botão indisponível em {activeDestination} · {text}");
+            target.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+        }
+
+        void Type(string text)
+        {
+            Click("Teclado de busca");
+            foreach (char c in text) Click(c.ToString());
+        }
+
+        // T20 e T21. As três origens precisam manter suas próprias consultas.
+        OpenQuick("Buscar");
+        Type("KAR");
+        Expect(navigationList!.Items.Cast<QuickDestination>().Any(x => x.Id == "person:Geral:Karen"), "Karen pela busca");
+        navigationList.SelectedItem = navigationList.Items.Cast<QuickDestination>().First(x => x.Id == "person:Geral:Karen");
+        Expect(activeDestination == "person:Geral:Karen" && trackedVillagers.Count == 0, "ficha sem alterar acompanhamento");
+        Click("Presentes");
+        Expect(section == "Presentes", "presentes da ficha");
+        OpenQuick("Voltar");
+        Expect(section == "Geral", "voltar à ficha");
+        OpenQuick("Voltar");
+        Pump();
+        Expect(quickQuery == "KAR" && activeDestination == "tab:Buscar" && navigationList!.Items.Count > 0, "voltar à busca");
+        foreach (var term in new[] { "MINERACAO", "TEMA", "ZZZZZZZ" })
+        {
+            Click("Limpar");
+            Type(term);
+            Expect(term == "ZZZZZZZ" ? navigationList!.Items.Count == 0 :
+                navigationList!.Items.Cast<QuickDestination>().Any(x => x.Id ==
+                    (term == "TEMA" ? "tab:Personalizar" : "tab:Mineração")), "pesquisa · " + term);
+        }
+        Click("Limpar");
+        Type("RELOGIO");
+        var match = navigationList!.Items.Cast<QuickDestination>().First(x => x.Id == "cheat:effect-Clock");
+        navigationList.SelectedItem = match;
+        Expect(integratedEntry?.Effect == CheatEffect.Clock && pageEffects.Single().Switch.IsEnabled == false,
+            "abrir relógio sem partida");
+        OpenQuick("Recentes");
+        Click(match.ToString());
+        Expect(integratedEntry?.Effect == CheatEffect.Clock, "recentes abre relógio sem escrever");
+        OpenQuick("Voltar");
+        Expect(activeDestination == "tab:Recentes", "voltar sem reexecutar");
+        OpenIntegratedTab("Aldeões");
+        Type("KAR");
+        Click("Ficha");
+        OpenQuick("Voltar");
+        Expect(villagersQuery == "KAR" && activeDestination == "tab:Aldeões", "pesquisa de aldeão preservada");
+        JourneyPage("Pessoas");
+        Type("KAR");
+        Click("Karen · —");
+        Click("Presentes");
+        OpenQuick("Voltar");
+        OpenQuick("Voltar");
+        Expect(searchText == "KAR" && activeDestination == "journey:Pessoas", "pesquisa em Pessoas preservada");
+
+        // T25. Vínculos de consulta e execução permanecem independentes inclusive após releitura.
+        OpenQuick("Teclas de atalho");
+        Click("Configurar um cheat");
+        Expect(navigationList!.Items.Count > 0, "catálogo pela central de atalhos");
+        OpenDestination(match.Id);
+        Click("Configurar tecla · Abrir ficha");
+        Click("Z");
+        Expect(liveBindings.Any(b => b.Entry == "open:effect-Clock"), "configurar tecla de consulta");
+        Click("Configurar tecla · Executar cheat");
+        Click("Z");
+        Expect(!liveBindings.Any(b => b.Entry == "effect-Clock"), "recusar tecla conflitante");
+        Click("Y");
+        Expect(liveBindings.Any(b => b.Entry == "effect-Clock"), "configurar tecla para execução");
+        Click("Configurar tecla · Executar cheat");
+        Click("Remover atalho");
+        Click("Configurar tecla · Abrir ficha");
+        Click("Remover atalho");
+        Expect(liveBindings.Count == 0, "remover ambas as teclas");
+        var money = PanelCatalog.Entries.Single(e => e.Fields.FirstOrDefault()?.Address == Catalog.Money);
+        OpenIntegratedCheat(money, "Cheats");
+        Click("Configurar tecla · Executar cheat");
+        Click("X");
+        liveBindings.Clear();
+        LoadLiveBindings();
+        Expect(liveBindings.Single().Entry == money.Id && liveBindings.Single().Value == editValue,
+            "tecla e valor preservados após leitura do arquivo");
+        Click("Configurar tecla · Executar cheat");
+        Click("Remover atalho");
+
+        foreach (bool mode in new[] { false, true })
+        {
+            dual = mode;
+            window.SetDashboard(mode);
+            window.Width = mode ? 1024 : 1366;
+            window.Height = mode ? 1232 : 720;
+            ApplyAppearance(false, true);
+            foreach (string tab in new[] { "Cheats", "Buscar", "Favoritos", "Teclas de atalho", "Recentes",
+                         "Efeitos ativos", "Mineração", "Personalizar", "Início" })
+            {
+                OpenIntegratedTab(tab);
+                Pump();
+                Expect(integratedTab == tab, $"dois monitores = {mode} · {tab}");
+            }
+            Click("Congelar relógio");
+            Expect(integratedEntry?.Effect == CheatEffect.Clock && pageEffects.Single().Switch.IsEnabled == false,
+                "favorito abre ficha e não executa o efeito");
+        }
+        // Uma leitura nova pode gerar a mesma tarefa. Reutilizar a linha deve continuar
+        // confirmando a instância do plano atual, nunca a de uma sessão anterior.
+        var history = journal = new JourneyHistory { Route = "Normal" };
+        snapshot = new JourneySnapshot { Year = 1, Season = 0, Day = 2, Minute = 360, Weekday = 1, Weather = 0, Money = 500 };
+        history.Observe(snapshot, false);
+        Replan();
+        OpenIntegratedTab("Jornada");
+        Pump();
+        var entry = dailyRows.First(pair => !pair.Key.Done);
+        var task = entry.Key.Task;
+        var next = task with { };
+        plan.Tasks[plan.Tasks.IndexOf(task)] = next;
+        DrawJourney(true);
+        Pump();
+        Expect(dailyRows[entry.Key] == entry.Value && ReferenceEquals(entry.Value.Tag, next),
+            "Jornada reutiliza a linha com a tarefa atual");
+        var oldCheck = (Button)entry.Value.Children[0];
+        oldCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Expect(history.IsDone(task.Key), "confirmar a tarefa após atualizar a lista");
+        journeyGeneration++;
+        DrawJourney(true);
+        oldCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Expect(history.IsDone(task.Key) && entry.Value.Parent == null, "rejeitar clique de uma leitura anterior");
+        DisconnectJourney();
+        Expect(dailyRows.Count == 0, "liberar linhas ao encerrar a Jornada");
+
+        // T12, T13, T15 e T41. Use a biblioteca real e confira os limites do rascunho.
+        OpenIntegratedTab("Início");
+        OpenIntegratedTab("Personalizar");
+        Click("Perfis de interface");
+        foreach (char key in "CAFÉ") Click(key.ToString());
+        Click("Salvar como");
+        Expect(appearanceDraft?.Library.Single().Name == "CAFÉ", "nome acentuado no teclado sem foco");
+        Click("‹ Interface");
+        Click("Menu lateral");
+        Click("Salvar e aplicar");
+        Expect(integratedTab == "Início" && appearanceDraft == null && Layout.Navigation == VisualLayout.Rail,
+            "aplicar e voltar ao destino anterior");
+        var disk = ReadProfiles(out bool recovered);
+        Expect(!recovered && disk.Library.Single().Name == "CAFÉ", "biblioteca gravada na pasta isolada");
+        OpenIntegratedTab("Personalizar");
+        Click("Mina da Cachoeira");
+        Click("Só ajustar blocos");
+        Click("Usar no rascunho");
+        Click("Salvar e aplicar");
+        Expect(Layout.Areas["Waterfall"].Reaction == AreaReaction.LayoutOnly && !Layout.Areas.ContainsKey("Winter"),
+            "regras de mina independentes");
+        OpenIntegratedTab("Personalizar");
+        Click("Restaurar padrão desta organização");
+        Click("Cancelar");
+        Expect(Layout.Areas.ContainsKey("Waterfall") && Layout.Navigation == VisualLayout.Rail && integratedTab == "Início",
+            "cancelar restauração e manter configuração");
+        OpenIntegratedTab("Personalizar");
+        Click("Editar painel base");
+        OpenQuick("Voltar");
+        Expect(appearanceDraft != null && selectedSection == "Interface", "voltar do editor interno");
+        OpenQuick("Voltar");
+        Expect(appearanceDraft == null && integratedTab == "Início", "liberar edição para a Central");
+        ClearQuickNavigation();
+        Expect(!navigation.CanGoBack && navigation.Recent.Count == 0, "descartar referências sem repetir ações");
+        // A abertura direta do editor deve respeitar a tela, mesmo sem troca de aba.
+        var pinned = Layout.Edit(VisualLayout.Menu, EditorTab, VisualLayout.Change.Pin);
+        appearance.WithLayout(true, pinned).Persist(LayoutFile);
+        draftScreen = false;
+        ApplyAppearance(true, false);
+        Expect(dual && integratedTab == EditorTab && draftScreen && appearanceDraft != null,
+            "Personalizar na abertura edita o perfil do segundo monitor");
+        Expect(game == null && pendingLive == null, "sessão e fila de comandos vazias");
+        window.Close();
+    }
+}

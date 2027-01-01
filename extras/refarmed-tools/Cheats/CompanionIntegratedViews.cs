@@ -37,7 +37,21 @@ internal sealed partial class Companion
     /// </summary>
     private Button WriteButton(string label, Action action, bool bridge = true)
     {
-        var control = Button(label, action);
+        // A identidade do comando é a do início do clique. Um estado carregado antes da
+        // soltura do mouse não pode receber a intenção da partida anterior.
+        (GameSession Game, long Restore)? pressed = null;
+        var control = Button(label, () => RunIntegrated(() =>
+        {
+            var requested = pressed;
+            pressed = null;
+            if (game is not { Alive: true } current || !quickReadable ||
+                (requested != null && requested.Value.Game != current))
+                throw new InvalidOperationException("A sessão mudou. Confira a partida antes de aplicar.");
+            current.RequireCurrent(requested?.Restore ?? current.JourneyRestores);
+            action();
+        }));
+        control.PreviewMouseLeftButtonDown += (_, _) =>
+            pressed = game is { } current ? (current, current.JourneyRestores) : null;
         control.IsEnabled = false;
         control.FontWeight = FontWeights.Bold;
         control.Tag = true;
@@ -54,6 +68,8 @@ internal sealed partial class Companion
         ManualNavigation();
         if (integrated is null)
             return;
+        if (IsQuickTab(tab)) { OpenQuick(tab); return; }
+        if (tab.StartsWith("cheat:", StringComparison.Ordinal)) { OpenDestination(tab); return; }
         if (OpenVisualDestination(tab)) return;
         if (tab is "Jornada" or "Recomendação" or "Voltar à Jornada")
         {
@@ -83,8 +99,11 @@ internal sealed partial class Companion
     /// Descarta referências da página anterior para impedir que o ciclo periódico escreva em controles
     /// antigos.
     /// </summary>
-    private StackPanel PrepareIntegratedPage(string title)
+    private StackPanel PrepareIntegratedPage(string title, string? cheat = null)
     {
+        if (integratedTab != "Jornada" || journeyView is not ("Hoje" or "Rotina")) dailyRows.Clear();
+        VisitPage(title, cheat);
+        shortcutPicker = null;
         dashboardManualSearch = false;
         integrated!.SetPage(title, integratedTab);
         homeStats = null;
@@ -120,7 +139,7 @@ internal sealed partial class Companion
             value.VerticalAlignment = VerticalAlignment.Center;
             stat.Children.Add(value);
             homeValues.Add(value);
-            stats[name] = new Border { Child = stat, Margin = new Thickness(3), Padding = new Thickness(6, 1, 2, 1),
+            stats[name] = new AuroraCard { Child = stat, Margin = new Thickness(3), Padding = new Thickness(6, 1, 2, 1),
                 Background = new SolidColorBrush(Color.FromRgb(51, 35, 24)), CornerRadius = new CornerRadius(7) };
         }
         foreach (string id in Layout.Visible(VisualLayout.Stats)) homeStats.Children.Add(stats[id]);
@@ -156,10 +175,11 @@ internal sealed partial class Companion
             lastCatalogId = entry.Id;
             OpenIntegratedCheat(entry, "Cheats");
         }, 360);
+        navigationList = results;
         results.ItemTemplate = ResultTemplate();
         results.SizeChanged += (_,_) => results.MaxHeight = results.ActualWidth >= 690 ? 452 : 256;
         var pinned = Button("", () => { });
-        pinned.ToolTip = "Mostrar somente os cheats fixados no Início";
+        pinned.ToolTip = "Mostrar somente os favoritos";
         AutomationProperties.SetName(results, "Resultados de cheats");
         var count = Label("");
         void Refresh()
@@ -169,7 +189,7 @@ internal sealed partial class Companion
                 .Select(entry => new CatalogRow(entry,saved.Contains(entry.Id))).ToArray();
             results.ItemsSource = rows;
             pinned.Tag = pinnedOnly;
-            pinned.Content = pinnedOnly ? "✓ Fixados" : "★ Fixados";
+            pinned.Content = pinnedOnly ? "✓ Favoritos" : "★ Favoritos";
             count.Text = rows.Length == 0 ? "Sem resultados. Limpe os filtros ou altere a busca." :
                 $"{rows.Length} {(rows.Length == 1 ? "resultado" : "resultados")} · clique para editar";
             results.Visibility = rows.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -243,13 +263,17 @@ internal sealed partial class Companion
             return;
         ManualNavigation();
         integratedTab = "Cheats";
-        var body = PrepareIntegratedPage(entry.Name);
+        var body = PrepareIntegratedPage(entry.Name, entry.Id);
         var actions = new UniformGrid { Columns = 2 };
-        string back = returnTab switch { "Início" => "Voltar ao Início", "Voltar à Jornada" => returnTab, "Mineração" => "Voltar à mineração", "Cheats" => "Voltar ao catálogo", _ => "Voltar · " + returnTab };
-        actions.Children.Add(Button(back, () => OpenIntegratedTab(returnTab)));
+        actions.Children.Add(Button("‹ Voltar", () =>
+        {
+            if (navigation.CanGoBack) OpenQuick("Voltar");
+            else OpenIntegratedTab(returnTab == "Jornada" ? "Voltar à Jornada" : returnTab);
+        }));
         actions.Children.Add(FavoriteButton(entry));
         body.Children.Add(actions);
         RenderCheatEditor(body, entry);
+        AddBindingEditor(body, "open:" + entry.Id, 0, () => 0, openOnly: true);
         nextIntegratedRefresh = 0;
         RunIntegrated(RefreshIntegratedData);
     }
@@ -259,7 +283,7 @@ internal sealed partial class Companion
     /// </summary>
     private Button FavoriteButton(PanelEntry entry)
     {
-        string FavoriteText() => preferences.Load().Contains(entry.Id) ? "Remover do Início" : "Fixar no Início";
+        string FavoriteText() => preferences.Load().Contains(entry.Id) ? "Remover dos favoritos" : "★ Favoritar";
         var favorite = Button(FavoriteText(), () => { });
         favorite.Click += (_, _) => RunIntegrated(() =>
         {
@@ -293,7 +317,7 @@ internal sealed partial class Companion
         }
         if (entry.Effect != CheatEffect.None)
         {
-            editor.Children.Add(WriteButton("Ligar ou desligar", () => RunIntegrated(() => ExecuteIntegrated(entry, null, 0)), false));
+            editor.Children.Add(EffectButton(entry));
             AddEffectSettings(editor, entry.Effect);
             AddBindingEditor(editor, entry.Id, 0, () => 0);
             return;
@@ -511,43 +535,61 @@ internal sealed partial class Companion
         Refresh();
     }
 
+    private StackPanel? shortcutPicker;
+
     /// <summary>
-    /// Associa uma combinação ao valor escolhido no momento do clique. Revisar o rascunho depois não altera o
-    /// vínculo.
+    /// Há um só teclado de atalhos visível. Criá-lo sob demanda evita montar centenas de botões
+    /// ao abrir a central, e evita confundir a tecla de consulta com a de execução.
     /// </summary>
-    private void AddBindingEditor(StackPanel editor, string entry, int address, Func<uint> value)
+    private void AddShortcutChooser(StackPanel body, string caption, Action<Native.KeyChord?> save)
+    {
+        var picker = new StackPanel { Visibility = Visibility.Collapsed };
+        Link(body, caption, () =>
+        {
+            bool reveal = picker.Visibility != Visibility.Visible;
+            if (shortcutPicker != null) shortcutPicker.Visibility = Visibility.Collapsed;
+            shortcutPicker = reveal ? picker : null;
+            if (!reveal) return;
+            picker.Visibility = Visibility.Visible;
+            if (picker.Children.Count > 0) return;
+            bool shift = false;
+            var modifier = Link(picker, "Ctrl esquerdo", () => { });
+            modifier.Click += (_, _) =>
+            {
+                shift = !shift;
+                modifier.Content = shift ? "Ctrl esquerdo + Shift" : "Ctrl esquerdo";
+            };
+            void Apply(Native.KeyChord? chord) => RunIntegrated(() =>
+            {
+                save(chord);
+                picker.Visibility = Visibility.Collapsed;
+                shortcutPicker = null;
+            });
+            var grid = Row(picker, 6);
+            foreach (char letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+                Link(grid, letter.ToString(), () => Apply(new Native.KeyChord(letter,
+                    Native.ShortcutModifiers.LeftControl | (shift ? Native.ShortcutModifiers.Shift : Native.ShortcutModifiers.None))));
+            Link(picker, "Remover atalho", () => Apply(null));
+        });
+        body.Children.Add(picker);
+    }
+
+    /// <summary>O vínculo de consulta tem identificador independente e não carrega um valor para aplicar.</summary>
+    private void AddBindingEditor(StackPanel editor, string entry, int address, Func<uint> value, bool openOnly = false)
     {
         var existing = liveBindings.FirstOrDefault(x => x.Entry == entry && x.Address == address);
-        var display = Label(existing is null ? "Atalho sem vínculo" : ShortcutSettingsWindow.Describe(existing.Chord));
+        string purpose = openOnly ? "Abrir ficha" : "Executar cheat";
+        var display = Label(purpose + " · " + ShortcutSettingsWindow.Describe(existing?.Chord));
         editor.Children.Add(display);
-        var buttons = new StackPanel { Visibility = Visibility.Collapsed };
-        editor.Children.Add(Button("Configurar atalho rápido", () => buttons.Visibility = buttons.Visibility == Visibility.Visible
-            ? Visibility.Collapsed : Visibility.Visible));
-        editor.Children.Add(buttons);
-        bool shift = false;
-        var modifier = Button("Ctrl esquerdo", () => { });
-        modifier.Click += (_, _) => { shift = !shift; modifier.Content = shift ? "Ctrl esquerdo + Shift" : "Ctrl esquerdo"; };
-        buttons.Children.Add(modifier);
-        var keys = new UniformGrid { Columns = 6 };
-        foreach (char letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
-            keys.Children.Add(Button(letter.ToString(), () => RunIntegrated(() =>
-            {
-                var chord = new Native.KeyChord(letter, Native.ShortcutModifiers.LeftControl |
-                    (shift ? Native.ShortcutModifiers.Shift : Native.ShortcutModifiers.None));
-                // Uma busca pode ocultar o valor anterior. Exija que a opção ainda esteja selecionada na lista filtrada.
-                if (fieldChoices is { SelectedItem: null })
-                    throw new InvalidOperationException("Escolha um resultado antes de configurar o atalho.");
-                SaveBinding(entry, address, value(), chord);
-                display.Text = ShortcutSettingsWindow.Describe(chord);
-                buttons.Visibility = Visibility.Collapsed;
-                integrated?.SetStatus("Atalho e valor salvos.");
-            })));
-        buttons.Children.Add(keys);
-        buttons.Children.Add(Button("Remover atalho", () => RunIntegrated(() =>
+        AddShortcutChooser(editor, "Configurar tecla · " + purpose, chord =>
         {
-            SaveBinding(entry, address, 0, null);
-            display.Text = "Atalho sem vínculo";
-        })));
+            if (chord != null && !openOnly && fieldChoices is { SelectedItem: null })
+                throw new InvalidOperationException("Escolha um resultado antes de configurar o atalho.");
+            SaveBinding(entry, address, chord == null || openOnly ? 0 : value(), chord);
+            display.Text = purpose + " · " + ShortcutSettingsWindow.Describe(chord);
+            integrated?.SetStatus(chord == null ? "Atalho removido." : openOnly ?
+                "Tecla para abrir a ficha salva." : "Atalho e valor salvos.");
+        });
     }
 
     /// <summary>Compara trechos de texto para filtrar opções de uma lista de edição.</summary>
@@ -696,6 +738,7 @@ internal sealed partial class Companion
             guideTitles[selected] = article.Title;
             output.Text = $"{article.Body}\n\n{article.Source}";
         }, 142);
+        navigationList = results;
         var controls = new Dictionary<GuideSection, Button>();
         string query = guideQueries.GetValueOrDefault(section, "");
         void Refresh()
@@ -847,7 +890,11 @@ internal sealed partial class Companion
         for (int i = 0; i < MineMap.CellCount; i++)
             integratedMineGrid.Children.Add(new TextBlock { Text = "·", Foreground = Brushes.Wheat,
                 TextAlignment = TextAlignment.Center, Background = new SolidColorBrush(Color.FromRgb(54, 64, 51)), Margin = new Thickness(1) });
-        exactControl = WriteButton("Ativar / desligar mapa exato", () => RunIntegrated(ToggleExact));
+        exactControl = Button("Ativar mapa exato nesta visita", () => RunIntegrated(() =>
+        {
+            if (exactControl?.CommandParameter is EffectRequest intent && QuickSessionValid(intent)) SetExact(intent);
+        }));
+        exactControl.IsEnabled = false;
         var exact = new StackPanel();
         exact.Children.Add(exactControl);
         exact.Children.Add(exactSummary);
@@ -867,58 +914,62 @@ internal sealed partial class Companion
     {
         Link(body, "Personalizar · " + Layout.Name, () => OpenIntegratedTab(EditorTab), true);
         AddDisplaySettings(body);
-        if (liveBindings.Count > 0)
-            body.Children.Add(Label("Atalhos dos cheats", 20));
+        Link(body, "Teclas de atalho", () => OpenQuick("Teclas de atalho"));
+        body.Children.Add(Label("Importação de perfil e editor de saves abrem janelas próprias. Use o launcher do Aurora para acessá-los.", 13));
+        body.Children.Add(Label(diagnosis?.Summary ?? "Perfil não identificado."));
+        body.Children.Add(Button("Revalidar instalação", () => _ = LoadProfile()));
+    }
+
+    /// <summary>Mesmo sem vínculos, ofereça um catálogo de fichas e os atalhos da moldura.</summary>
+    private void ShowShortcuts(StackPanel body)
+    {
+        Note(body, "Escolha a ficha para configurar uma tecla de consulta ou uma de execução com valor.");
+        Link(body, "Configurar um cheat", () => OpenIntegratedTab("Cheats"));
+        Link(body, "Mapa exato da mina", () => OpenIntegratedTab("Mineração"));
+        Note(body, "Atalhos de cheats", 19);
+        if (liveBindings.Count == 0) Note(body, "Nenhum cheat associado a teclas.");
         // Exiba também os vínculos órfãos. Uma ficha removida do catálogo ainda pode ter uma tecla reservada.
         foreach (var binding in liveBindings.ToArray())
         {
-            var entry = PanelCatalog.Entries.FirstOrDefault(x => x.Id == binding.Entry);
+            bool opens = binding.Entry.StartsWith("open:", StringComparison.Ordinal);
+            string key = opens ? binding.Entry[5..] : binding.Entry;
+            var entry = PanelCatalog.Entries.FirstOrDefault(x => x.Id == key);
             var field = entry?.Fields.FirstOrDefault(f => f.Address == binding.Address);
             string name = binding.Entry == ExactAction ? "Mapa exato" : field?.Name ?? entry?.Name ?? "Cheat indisponível";
-            if (field is not null && field.Rule != LiveRule.Mine)
+            if (!opens && field is not null && field.Rule != LiveRule.Mine)
                 name += " · " + FormatField(field, binding.Value);
-            body.Children.Add(Label($"{name} · {ShortcutSettingsWindow.Describe(binding.Chord)}"));
-            body.Children.Add(Button("Remover", () => RunIntegrated(() => { SaveBinding(binding.Entry, binding.Address, 0, null); OpenIntegratedTab("Ajustes"); })));
+            string command = opens ? "Abrir ficha" : "Executar";
+            Note(body, $"{command} · {name} · {ShortcutSettingsWindow.Describe(binding.Chord)}");
+            if (entry != null || binding.Entry == ExactAction)
+                Link(body, "Editar tecla", () =>
+                {
+                    if (entry == null) { OpenIntegratedTab("Mineração"); return; }
+                    selectedFields[entry.Id] = binding.Address;
+                    OpenIntegratedCheat(entry, "Teclas de atalho");
+                });
+            body.Children.Add(Button("Remover", () => RunIntegrated(() => { SaveBinding(binding.Entry, binding.Address, 0, null); OpenQuick("Teclas de atalho"); })));
         }
         body.Children.Add(Label("Atalhos do painel", 20));
         foreach (var (action, name) in ShortcutSettingsWindow.Names)
         {
-            var modifier = new StackPanel { Visibility = Visibility.Collapsed };
-            string assigned = shortcuts.TryGetValue(action, out var chord) ? ShortcutSettingsWindow.Describe(chord) : "Sem atalho";
-            body.Children.Add(Button($"{name} · {assigned}", () => modifier.Visibility = modifier.Visibility == Visibility.Visible
-                ? Visibility.Collapsed : Visibility.Visible));
-            body.Children.Add(modifier);
-            bool shift = false;
-            var switchShift = Button("Ctrl esquerdo", () => { });
-            switchShift.Click += (_, _) => { shift = !shift; switchShift.Content = shift ? "Ctrl esquerdo + Shift" : "Ctrl esquerdo"; };
-            modifier.Children.Add(switchShift);
-            var grid = new UniformGrid { Columns = 6 };
-            foreach (char letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
-                grid.Children.Add(Button(letter.ToString(), () => RunIntegrated(() =>
-                {
-                    var chord = new Native.KeyChord(letter, Native.ShortcutModifiers.LeftControl |
-                        (shift ? Native.ShortcutModifiers.Shift : Native.ShortcutModifiers.None));
-                    if (shortcuts.Any(pair => pair.Key != action && pair.Value == chord) ||
-                        liveBindings.Any(item => item.Chord == chord) || IsGameChord(chord))
-                        throw new InvalidOperationException("Este atalho já está em uso.");
-                    shortcuts[action] = chord;
-                    preferences.SaveShortcuts(shortcuts);
-                    RebuildBindings();
-                    RefreshShortcutHint();
-                    OpenIntegratedTab("Ajustes");
-                })));
-            modifier.Children.Add(grid);
-            modifier.Children.Add(Button("Remover", () => RunIntegrated(() =>
+            string assigned = ShortcutSettingsWindow.Describe(shortcuts.GetValueOrDefault(action));
+            AddShortcutChooser(body, $"{name} · {assigned}", chord =>
             {
-                shortcuts.Remove(action);
-                preferences.SaveShortcuts(shortcuts);
+                if (chord != null && (shortcuts.Any(pair => pair.Key != action && pair.Value == chord) ||
+                    liveBindings.Any(item => item.Chord == chord) || IsGameChord(chord)))
+                    throw new InvalidOperationException("Esta combinação conflita com o jogo ou outro atalho.");
+                var updated = new Dictionary<Native.Shortcut, Native.KeyChord>(shortcuts);
+                if (chord == null) updated.Remove(action);
+                else updated[action] = chord;
+                preferences.SaveShortcuts(updated);
+                shortcuts = updated;
                 RebuildBindings();
-                OpenIntegratedTab("Ajustes");
-            })));
+                RefreshShortcutHint();
+                var offset = integrated?.PageOffset ?? 0;
+                OpenQuick("Teclas de atalho");
+                if (integrated != null) integrated.PageOffset = offset;
+            });
         }
-        body.Children.Add(Label("Importação de perfil e editor de saves abrem janelas próprias. Use o launcher do Aurora para acessá-los.", 13));
-        body.Children.Add(Label(diagnosis?.Summary ?? "Perfil não identificado."));
-        body.Children.Add(Button("Revalidar instalação", () => _ = LoadProfile()));
     }
 
     /// <summary>Converte o valor bruto em horário do port, rótulo da escolha ou número formatado.</summary>
@@ -964,9 +1015,11 @@ internal sealed partial class Companion
     /// </summary>
     private void ClearIntegratedData(string reason)
     {
-        RefreshHomeActions(null);
+        RefreshHomeActions(game);
         integrated?.UpdateSurvey(null);
         RefreshDashboard(null, reason);
+        RefreshQuickEffects(null);
+        integrated?.SetMineTitle("Mineração · aguardando dados", false);
         if (homeStats is not null)
             homeStats.Visibility = Visibility.Collapsed;
         integrated?.UpdateVillagerReadings(null, reason);
@@ -1009,6 +1062,7 @@ internal sealed partial class Companion
         var survey = target.ReadSurvey();
         integrated.UpdateSurvey(survey, target.Options.NoWildDog);
         RefreshDashboard(target);
+        RefreshQuickEffects(target);
         RefreshVillagerHud(target);
         bool liveReady = ExactFor(target) is { LiveReady: true };
         string? blocked = !liveReady ? "Inicie o jogo pelo Aurora com Vulkan para aplicar alterações." :
@@ -1030,6 +1084,7 @@ internal sealed partial class Companion
         // A sessão já foi validada acima. Aplique as restrições da ponte apenas aos botões que a utilizam.
         foreach (var item in integratedWriteButtons)
             item.Control.IsEnabled = !item.Bridge || blocked is null;
+        if (integratedTab is "Favoritos" or "Efeitos ativos") RefreshHomeActions(target);
         if (integratedTab == "Início" && pageSummary is not null)
         {
             uint time = target.Read(Catalog.Time, 2), money = target.Read(Catalog.Money, 4);
@@ -1066,8 +1121,6 @@ internal sealed partial class Companion
         {
             bool active = target.Effects.HasFlag(effect.Effect);
             fieldSummary.Text = active ? "✓ Efeito ligado" : "Efeito desligado";
-            if (integratedWriteButtons.Count > 0)
-                integratedWriteButtons[0].Control.Content = active ? "Desligar efeito" : "Ligar efeito";
         }
         if (integratedCropGrid is not null && pageSummary is not null)
         {
@@ -1077,29 +1130,25 @@ internal sealed partial class Companion
                 (blocked is null ? "" : "\n" + blocked);
             integratedCropGrid.SetTiles(farm?.Tiles);
         }
-        if (integratedMineGrid is not null && pageSummary is not null)
+        if (integrated.MineVisible || integratedMineGrid is not null && pageSummary is not null)
         {
             int? floor = target.MineHudFloor();
             var map = floor is int number ? target.ReadMineMap(number) : null;
             var exact = floor is int depth ? ExactFor(target)?.Map(depth, target.InWinterMine()).Layout : null;
-            pageSummary.Text = floor is null ? "Entre na mina." : $"{(target.InWinterMine() ? "Mina de Inverno" : "Mina da Cachoeira")} · andar {floor}";
-            var state = ExactFor(target)?.ReadUi(target);
+            string mineCaption = floor is null ? "Entre na mina." : $"{(target.InWinterMine() ? "Mina de Inverno" : "Mina da Cachoeira")} · andar {floor}";
+            if (integrated.MineVisible) integrated.SetMineTitle(mineCaption, map != null);
+            if (integratedMineGrid != null && pageSummary != null) pageSummary.Text = mineCaption;
+            var state = quickExact;
             if (exactSummary is not null)
                 exactSummary.Text = state?.Message ?? "Modo exato disponível somente pelo launcher com Vulkan.";
-            if (exactControl is not null)
-            {
-                // Quando a desativação está pendente, a grade vale até sair do andar. Evite reativá-la nesse intervalo.
-                exactControl.IsEnabled = blocked is null && state is { Stopping: false } && (state.CanEnable || state.Active);
-                exactControl.Tag = state?.Active == true;
-            }
-            integratedMineGrid.Visibility = map is null ? Visibility.Collapsed : Visibility.Visible;
+            if (integratedMineGrid != null) integratedMineGrid.Visibility = map is null ? Visibility.Collapsed : Visibility.Visible;
             if (mineLegend is not null)
                 mineLegend.Text = map is null ? "" : "● Você · ↓ Escada · ↑ Saída · × Escavado\n" +
                     (exact is null ? "? Vale cavar" : "$ Dinheiro · P Pedra · My Mystrile · PB Power Berry\n" +
                         (exact.Winter ? "Or Oricalco · Ad Adamantita · ★ Especial" : "Cu Cobre · Ag Prata · Au Ouro"));
             for (int index = 0; index < MineMap.CellCount; index++)
             {
-                var block = (TextBlock)integratedMineGrid.Children[index];
+
                 // O jogador, as escadas visíveis e as casas escavadas têm precedência sobre a previsão de achados.
                 string symbol = map is null ? "·" : map.PlayerCell == index ? "●" : map.Tiles[index] switch
                 {
@@ -1107,8 +1156,13 @@ internal sealed partial class Companion
                     _ when exact is not null && exact.Tiles[index] != MineExactCell.Unchanged => MineText(exact.Tiles[index], exact.Winter),
                     MineTile.TryDigging => "?", _ => "·"
                 };
-                if (block.Text == symbol)
-                    continue;
+                if (integratedMineGrid != null) Paint((TextBlock)integratedMineGrid.Children[index], symbol);
+                if (integrated.MineVisible) Paint((TextBlock)integrated.MineCells.Children[index], symbol);
+            }
+
+            static void Paint(TextBlock block, string symbol)
+            {
+                if (block.Text == symbol) return;
                 block.Text = symbol;
                 block.Foreground = symbol switch
                 {

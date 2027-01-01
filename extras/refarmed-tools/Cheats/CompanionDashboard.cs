@@ -21,6 +21,10 @@ internal sealed partial class Companion
     private void ResetDashboardDrafts()
     {
         dashboardEntries = null;
+        footerEffects.Clear();
+        quickSession = null;
+        quickExact = null;
+        ClearQuickNavigation();
         draftRestore = null;
         fieldDrafts.Clear();
         selectedFields.Clear();
@@ -40,8 +44,10 @@ internal sealed partial class Companion
     private void ObserveDraftSession(GameSession target)
     {
         bool title = target.JourneyAtTitle;
-        if (draftRestore.HasValue && (title || draftRestore.Value != target.JourneyRestores))
+        if (draftRestore.HasValue && (title || draftRestore.Value != target.JourneyRestores ||
+            quickSession is not null && quickSession != target))
         {
+            ClearQuickNavigation();
             fieldDrafts.Clear();
             selectedFields.Clear();
             batchPreview = null;
@@ -69,15 +75,16 @@ internal sealed partial class Companion
     /// </summary>
     private void UpdateDashboardContext()
     {
-        if (!dual || integrated?.IsVisible != true || switching) return;
+        if (integrated?.IsVisible != true || switching) return;
         // Considere também o intervalo entre pressionar e soltar o mouse. Trocar a árvore visual
         // nesse intervalo pode cancelar o clique ou direcioná-lo para outro controle.
-        bool occupied = integrated.MapOpen || pendingLive != null || integratedEntry != null || dashboardManualSearch ||
+        bool occupied = IsQuickTab(integratedTab) || integrated.MapOpen || pendingLive != null || integratedEntry != null || dashboardManualSearch ||
             Mouse.Captured != null || Mouse.LeftButton == MouseButtonState.Pressed ||
             integratedTab is "Ajustes" or "Guia" or "Presentes" or "Cheats" or "Mais" or EditorTab ||
             integratedTab == "Jornada" && journeyView is not ("Hoje" or "Rotina" or "Jornadas") ||
             integratedTab == "Aldeões" && villagersQuery.Length > 0;
         var decision = dashboardContext.Update(dashboardCanUpdate ? game : null, integratedTab, occupied);
+        UpdateLocalBoard(occupied);
         integrated.DashboardSuggestion(decision.Suggestion, decision.Suggestion.Length == 0 ? null : () =>
         {
             if (dashboardContext.Accept() is { } tab)
@@ -109,8 +116,8 @@ internal sealed partial class Companion
     /// </summary>
     private void RefreshDashboard(GameSession? target, string? unavailable = null)
     {
-        if (!dual || integrated == null) return;
         dashboardCanUpdate = target != null;
+        if (integrated == null || !dual && !integrated.Modular) return;
         int? dashboardDay = null;
         if (target is null)
             integrated.DashboardStatus(unavailable ?? "Aguardando uma partida compatível");
@@ -157,26 +164,13 @@ internal sealed partial class Companion
             integrated.DashboardJourney(journal == null ? "Escolha uma Jornada" : "Aguardando leitura da partida",
                 journal == null ? "Abra Detalhes para escolher seu histórico." : readingError, null);
 
-        dashboardEntries ??= preferences.Load().Select(id => PanelCatalog.Entries.FirstOrDefault(e => e.Id == id))
-            .OfType<PanelEntry>().ToArray();
-        var favorites = new List<(string, bool, bool, Action)>();
-        foreach (var entry in dashboardEntries)
+        // Manter os controles entre leituras evita interromper um clique em andamento.
+        if (dashboardEntries is null)
         {
-            bool effect = entry.Effect != CheatEffect.None;
-            bool active = effect && game?.Effects.HasFlag(entry.Effect) == true;
-            // O usuário precisa conseguir desligar um efeito ativo mesmo sem uma nova leitura válida.
-            bool enabled = !effect || active || target is { F7Open: false, Recording: false } && profile?.CanTrackStateLoads == true;
-            favorites.Add((entry.Name, active, enabled, () => RunIntegrated(() =>
-            {
-                if (!dual || switching || Native.GetForegroundWindow() != integratedGame) return;
-                if (effect)
-                {
-                    ExecuteIntegrated(entry, null, 0);
-                    nextIntegratedRefresh = 0;
-                }
-                else OpenIntegratedCheat(entry, integratedTab == "Jornada" ? "Voltar à Jornada" : integratedTab);
-            })));
+            dashboardEntries = preferences.Load().Select(id => PanelCatalog.Entries.FirstOrDefault(e => e.Id == id))
+                .OfType<PanelEntry>().ToArray();
+            footerEffects.Clear();
+            integrated.DashboardFavorites(dashboardEntries.Select(entry => FavoriteControls(entry, true)).ToArray());
         }
-        integrated.DashboardFavorites(favorites);
     }
 }

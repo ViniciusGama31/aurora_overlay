@@ -32,6 +32,8 @@ internal sealed class DashboardContext
     private (int Process, long Restores)? session;
     // Duas amostras de quadros diferentes promovem o candidato a local confirmado.
     private Place? candidate, current;
+    internal string? Confirmed => current?.ToString();
+    internal bool Stable => candidate != null && candidate == current;
     private ulong candidateFrame;
     private bool manualDuringTransition;
     // Aba aberta pelo Aurora, destino ao sair da área e sugestão ainda não aceita.
@@ -166,6 +168,8 @@ internal sealed class DashboardContext
             Place.Home => "Ver Jornada",
             _ => ""
         };
+        var rule = Profile?.Areas.GetValueOrDefault(place.ToString());
+        if (rule?.Destination is { } title) hint = "Ver " + title;
         if (place == current)
         {
             manualDuringTransition = false;
@@ -189,6 +193,10 @@ internal sealed class DashboardContext
             _ => null
         };
 
+        // Uma regra de consulta nunca emite ações, mesmo quando o destino está fora da barra.
+        if (rule?.Destination != null) desired = rule.Destination;
+        if (rule?.Reaction is AreaReaction.KeepBase or AreaReaction.LayoutOnly) desired = null;
+        if (rule?.Reaction == AreaReaction.Suggest) busy = true;
         // Restaura somente o que o próprio Aurora abriu e que o jogador não substituiu.
         string? restore = autoTab == activeTab ? returnTab : null;
         autoTab = returnTab = null;

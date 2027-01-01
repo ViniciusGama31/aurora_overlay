@@ -14,12 +14,15 @@ namespace Refarmed.Tools.Cheats;
 internal sealed partial class Companion
 {
     private const string EditorTab = "Personalizar";
-    private static string LayoutFile => Path.Combine(DesktopUi.Storage, "visual-profiles.json");
+    private static string LayoutFile => Path.Combine(DesktopUi.Storage, "interface-v2.json");
+    private static VisualProfiles ReadProfiles(out bool recovered) =>
+        VisualProfiles.ReadInterface(LayoutFile, Path.Combine(DesktopUi.Storage, "visual-profiles.json"), out recovered);
     private VisualProfiles appearance = VisualProfiles.Default();
     private VisualProfiles? appearanceDraft;
+    private bool draftScreen;
     private VisualLayout Layout => appearance.For(dual);
     private bool layoutRecovered;
-    private string selectedSection = VisualLayout.Menu;
+    private string selectedSection = "Interface";
     private bool journeyMore;
 
     /// <summary>Preserva os formulários abertos ao mudar de tela e recompõe apenas as páginas personalizáveis.</summary>
@@ -28,11 +31,15 @@ internal sealed partial class Companion
         if (integrated is null) return;
         if (first)
         {
-            appearance = VisualProfiles.Load(LayoutFile, out layoutRecovered);
+            appearance = ReadProfiles(out layoutRecovered);
+            // Personalizar pode ser a primeira aba, sem passar pela troca de página.
+            draftScreen = dual;
             appearanceDraft = null;
+            beforeEditor = null;
+            selectedSection = "Interface";
             integratedTab = Layout.StartTab;
         }
-        integrated.ApplyVisualProfile(Layout);
+        ApplyScreen();
         dashboardContext.Profile = Layout;
         if (first)
         {
@@ -40,9 +47,10 @@ internal sealed partial class Companion
             if (layoutRecovered) integrated.SetStatus("A aparência foi restaurada. Revise em Ajustes › Personalizar.");
             return;
         }
-        if (!changedMode || integratedEntry is not null || integrated.MapOpen) return;
+        // Preservar o editor montado mantém a captura, o texto e as alterações locais não confirmadas.
+        if (!changedMode || integratedEntry is not null || integrated.MapOpen || integratedTab == EditorTab) return;
         if (integratedTab == "Jornada") DrawJourney(true);
-        else if (integratedTab is "Início" or "Aldeões" or "Guia" or "Presentes" or "Mineração" or "Mais" or EditorTab ||
+        else if (integratedTab is "Início" or "Aldeões" or "Guia" or "Presentes" or "Mineração" or "Mais" ||
                  integratedTab == "Fazenda" && integratedCropGrid != null)
         {
             double offset = integrated.PageOffset;
@@ -54,6 +62,12 @@ internal sealed partial class Companion
     /// <summary>Resolve atalhos de subpáginas sem duplicar as telas e seus controles de segurança.</summary>
     private bool OpenVisualDestination(string name)
     {
+        if (name == EditorTab && integratedTab != EditorTab)
+        {
+            beforeEditor = integratedTab;
+            if (appearanceDraft == null) selectedSection = "Interface";
+            draftScreen = dual;
+        }
         switch (name)
         {
             case "Hoje" or "Agenda" or "Progresso" or "Roteiro" or "Pendências" or "Eventos" or "Economia":
@@ -80,12 +94,18 @@ internal sealed partial class Companion
         var controls = Row(body, 2);
         Link(controls, "Personalizar", () => OpenIntegratedTab(EditorTab), true);
         Link(controls, "Ajustes", () => OpenIntegratedTab("Ajustes"));
-        var visible = Layout.Toolbar();
+        Link(controls, "Teclas de atalho", () => OpenQuick("Teclas de atalho"));
+        Link(controls, "Recentes", () => OpenQuick("Recentes"));
+        if (dual)
+        {
+            Link(controls, "Modo integrado", ToggleDisplay);
+            Link(controls, "Fechar Aurora", LeaveIntegrated);
+        }
         Note(body, "Ferramentas", 19);
         var tools = Row(body, 2);
         foreach (var key in Layout.Groups[VisualLayout.Menu].Select(item => item.Id))
         {
-            if (key == "Ajustes" || visible.Contains(key)) continue;
+            if (key is "Ajustes" or EditorTab or "Teclas de atalho" or "Recentes") continue;
             Link(tools, key, () => OpenIntegratedTab(key));
         }
         Link(body, "Ampliar mapa da fazenda", () => integrated?.ShowFarmMap());
@@ -104,20 +124,22 @@ internal sealed partial class Companion
         string Caption(string id) => id switch
         {
             "Presentes" => "Rodada",
-            "Jornadas" => "Perfis",
+            "Jornadas" => "Históricos",
             "Atrasos" => "Pendências",
             _ => id
         };
         var grid = Row(body, 3);
-        foreach (var item in items.Where(item => !item.Hidden))
+        // Em Hoje, deixe a tarefa e o roteiro à vista. O menu completo usa uma única expansão.
+        var main = items.Where(item => !item.Hidden).Take(journeyView == "Hoje" ? 2 : items.Length).ToArray();
+        foreach (var item in main)
             Link(grid, Caption(item.Id), () => JourneyPage(item.Id), item.Id == journeyView);
         var other = Row(body, 3);
         other.Visibility = journeyMore ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var item in items.Where(item => item.Hidden))
+        foreach (var item in items.Except(main))
             Link(other, Caption(item.Id), () => { journeyMore = false; JourneyPage(item.Id); }, item.Id == journeyView);
         if (other.Children.Count > 0)
             Link(grid, "Mais…", () => { journeyMore = !journeyMore; ToggleSection(other); },
-                items.Any(item => item.Hidden && item.Id == journeyView));
+                items.Except(main).Any(item => item.Id == journeyView));
     }
 
     private static void ToggleSection(UIElement section) =>
@@ -151,13 +173,13 @@ internal sealed partial class Companion
     {
         appearanceDraft ??= appearance;
         var draft = appearanceDraft;
-        DrawAppearanceEditor(body, draft, dual, selectedSection, layoutRecovered,
+        DrawAppearanceEditor(body, draft, draftScreen, selectedSection, layoutRecovered,
             (updated, section) =>
             {
                 if (integrated is null || integratedTab != EditorTab) return;
+                double offset = section == selectedSection ? integrated.PageOffset : 0;
                 selectedSection = section;
                 appearanceDraft = updated;
-                double offset = integrated.PageOffset;
                 ShowAppearanceEditor(PrepareIntegratedPage(EditorTab));
                 integrated.PageOffset = offset;
             },
@@ -165,7 +187,9 @@ internal sealed partial class Companion
             () =>
             {
                 appearanceDraft = null;
-                OpenIntegratedTab("Ajustes");
+                appearance = ReadProfiles(out layoutRecovered);
+                ApplyScreen();
+                LeaveEditor();
             });
     }
 
@@ -173,7 +197,7 @@ internal sealed partial class Companion
     /// Renderização comum ao launcher e à janela do jogo. O modo selecionado é um parâmetro
     /// local para permitir que a Central edite as duas telas mesmo com apenas um monitor conectado.
     /// </summary>
-    private static void DrawAppearanceEditor(StackPanel body, VisualProfiles draft, bool dual,
+    private static void DrawArrangement(StackPanel body, VisualProfiles draft, bool dual,
         string selectedSection, bool recovered, Action<VisualProfiles, string> redraw, Action save, Action cancel)
     {
         void Redraw(VisualProfiles updated) => redraw(updated, selectedSection);
@@ -189,7 +213,7 @@ internal sealed partial class Companion
         Note(body, "Menu · " + string.Join(" · ", layout.Toolbar()), 13);
         var models = Row(body, 2);
         foreach (string name in VisualLayout.Presets)
-            Link(models, name, () => Redraw(draft.WithLayout(dual, VisualLayout.FromPreset(name))), layout.Name == name);
+            Link(models, name, () => Redraw(draft.WithLayout(dual, layout with { Name = name, Groups = VisualLayout.FromPreset(name).Groups })), layout.Name == name);
         Link(models, "Restaurar padrão", () => Redraw(draft.WithLayout(dual, VisualLayout.FromPreset(VisualLayout.Complete))));
         var sync = Row(body, 2);
         Link(sync, shared ? "✓ Sincronizadas" : "Sincronizar telas", () => Redraw(draft.ToggleSync(dual)), shared);
@@ -203,7 +227,7 @@ internal sealed partial class Companion
             Link(sections, section, () => { selectedSection = section; Redraw(draft); }, section == selectedSection);
         Note(body, selectedSection switch
         {
-            VisualLayout.Menu => "A primeira aba abre com o Aurora. O excedente fica em Mais.",
+            VisualLayout.Menu => "A primeira aba abre com o Aurora. O excedente fica em Todas.",
             VisualLayout.Panels => "A ordem das faixas vale no segundo monitor. No integrado, o espaço do jogo é fixo.",
             VisualLayout.Stats => "Estes indicadores aparecem no Início e no status do segundo monitor.",
             VisualLayout.Header => "Escolha as linhas da Jornada no cabeçalho. O painel Jornada deve estar visível.",
@@ -267,12 +291,12 @@ internal sealed partial class Companion
             return;
         }
         int revision = appearanceRevision;
-        var defaults = VisualProfiles.Load(LayoutFile, out bool recovered);
+        var defaults = ReadProfiles(out bool recovered);
         appearanceWindow = CreateAppearanceWindow(defaults, displayChoice.Dual, recovered, draft =>
         {
             if (appearanceRevision != revision || appearanceDraft != null)
                 throw new InvalidOperationException("A aparência mudou no painel. Feche este editor e abra novamente na Central.");
-            draft.Save(LayoutFile);
+            draft = draft.Persist(LayoutFile);
             appearanceRevision++;
             appearance = draft;
             layoutRecovered = false;
@@ -290,7 +314,7 @@ internal sealed partial class Companion
         Action<VisualProfiles> commit)
     {
         var draft = initial;
-        string section = VisualLayout.Menu;
+        string section = "Interface";
         var shell = new DockPanel { Margin = new Thickness(12) };
         var options = new StackPanel();
         DockPanel.SetDock(options, Dock.Top);
@@ -325,16 +349,21 @@ internal sealed partial class Companion
         {
             double offset = resetScroll ? 0 : scroll.VerticalOffset;
             body.Children.Clear();
+            shell.Background = AuroraSkin.Bind(shell, draft.For(editingDashboard).Style).Surface;
+            window.Background = AuroraSkin.Read(shell)!.Canvas;
             options.Children.Clear();
             Note(options, "Escolha o perfil a editar. A exibição do jogo não muda.", 14);
             var row = Row(options, 2);
-            Link(row, "Integrado", () => { editingDashboard = false; Draw(true); }, !editingDashboard);
-            Link(row, "Segundo monitor", () => { editingDashboard = true; Draw(true); }, editingDashboard);
+            bool canSwitch = section == "Interface" || VisualLayout.Sections.Contains(section);
+            Link(row, "Integrado", () => { editingDashboard = false; Draw(true); }, !editingDashboard).IsEnabled = canSwitch && editingDashboard;
+            Link(row, "Segundo monitor", () => { editingDashboard = true; Draw(true); }, editingDashboard).IsEnabled = canSwitch && !editingDashboard;
+            if (!canSwitch) Note(options, "Volte à interface antes de mudar a tela em edição.", 13);
             DrawAppearanceEditor(body, draft, editingDashboard, section, recovered, (updated, selected) =>
             {
+                bool changed = section != selected;
                 draft = updated;
                 section = selected;
-                Draw(false);
+                Draw(changed);
             }, Save, window.Close);
             scroll.ScrollToVerticalOffset(offset);
         }
@@ -345,15 +374,23 @@ internal sealed partial class Companion
     private void SaveAppearance(VisualProfiles draft)
     {
         if (integrated == null || integratedTab != EditorTab || !ReferenceEquals(draft, appearanceDraft)) return;
-        draft.Save(LayoutFile);
+        draft = draft.Persist(LayoutFile);
         appearanceRevision++;
         appearance = draft;
         appearanceDraft = null;
         layoutRecovered = false;
         journeyMore = false;
         dashboardContext.Profile = Layout;
-        integrated.ApplyVisualProfile(Layout);
-        OpenIntegratedTab(Layout.StartTab);
-        integrated.SetStatus("Aparência salva · " + Layout.Name);
+        ApplyScreen();
+        LeaveEditor();
+        integrated.SetStatus("Aparência salva · " + Layout.Style.Theme);
+    }
+
+    private void LeaveEditor()
+    {
+        selectedSection = "Interface";
+        if (navigation.CanGoBack) OpenQuick("Voltar");
+        else OpenIntegratedTab(beforeEditor is null or EditorTab ? "Início" : beforeEditor);
+        beforeEditor = null;
     }
 }

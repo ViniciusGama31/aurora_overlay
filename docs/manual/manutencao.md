@@ -4,6 +4,8 @@
 
 Aprenda a preservar o cartão, conferir a build e diagnosticar problemas.
 
+**Na 2.4.0**, procure **Todas → Ajustes → Revalidar instalação** para repetir a verificação do port. Para recuperar os menus, veja [Atualização e recuperação](interface.md#atualização-e-recuperação). Os perfis de interface são independentes dos cartões de memória. As imagens abaixo são da 2.2 RC2.
+
 - [37 · Editor de saves](#pagina-37)
 - [38 · Gravar e recuperar o cartão](#pagina-38)
 - [39 · Perfis de compatibilidade](#pagina-39)

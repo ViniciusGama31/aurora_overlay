@@ -61,12 +61,7 @@ internal sealed partial class Companion
         grid.SizeChanged+=(_,_)=>grid.Columns=grid.ActualWidth>=690?2:1;
         foreach(var entry in entries)
         {
-            // O Início e a aba Cheats reutilizam o mesmo editor, com destinos de retorno diferentes.
-            var button=Button(entry.Name,()=>OpenIntegratedCheat(entry,"Início"));
-            button.ToolTip=entry.Category+" · editar e definir atalho";
-            AutomationProperties.SetName(button,entry.Name);
-            homeActions.Add((button,entry));
-            grid.Children.Add(button);
+            grid.Children.Add(FavoriteControls(entry, false));
         }
         body.Children.Add(grid);
     }

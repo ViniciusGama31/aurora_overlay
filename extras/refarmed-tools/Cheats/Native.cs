@@ -298,7 +298,9 @@ internal static class Native
         /// <summary>Leva à Jornada durante o uso integrado.</summary>
         Journey,
         /// <summary>Alterna a disposição do painel entre monitores.</summary>
-        DisplayMode
+        DisplayMode,
+        // Acrescentar ao final preserva os IDs numéricos de atalhos das instalações anteriores.
+        Search, Back, Favorites, Recent, ActiveEffects, ShortcutCenter
     }
     /// <summary>
     /// Combina os modificadores e distingue explicitamente os lados esquerdo e direito de Ctrl.

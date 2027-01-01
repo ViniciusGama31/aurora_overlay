@@ -27,9 +27,9 @@
 
 **Aurora** é um aplicativo independente para o port nativo [HMBTN ReFarmed](https://github.com/d4rksp4rt4n/HMBTN-ReFarmed) de *Harvest Moon: Back to Nature*. Acompanhe o cachorro no mapa, descubra se uma moradora está em uma sala privada ou veja quais canteiros ainda precisam de água. O painel funciona ao lado do jogo ou em um segundo monitor. O guia também funciona offline.
 
-| Mapa da fazenda | Jornada diária | Planejamento agrícola |
+| Mapa da fazenda | Personalização do painel | Presentes por personagem |
 |:---:|:---:|:---:|
-| [![Localização dos animais e cuidados pendentes](docs/imagens/mapa.png)](docs/manual/fazenda.md) | [![Tarefas do dia com progresso](docs/imagens/jornada.png)](docs/manual/jornada.md) | [![Comparação de planos de cultivo](docs/imagens/planos.png)](docs/manual/fazenda.md#pagina-33) |
+| [![Mapa do terreno e dos animais da fazenda](docs/imagens/mapa-2.4.png)](docs/manual/fazenda.md) | [![Controles de personalização da interface](docs/imagens/interface-2.4.png)](docs/manual/interface.md) | [![Consulta das preferências de presentes de um personagem](docs/imagens/presentes-2.4.png)](docs/manual/vila.md) |
 
 ## Começar em cinco minutos
 
@@ -44,19 +44,30 @@
 > [!IMPORTANT]
 > O jogo é adquirido e instalado separadamente. Use uma cópia do cartão antes de editar valores. Alterações na partida podem ficar registradas ao salvar pelo diário. O editor oferece prévia e exportação de uma cópia antes de substituir o original.
 
-## O que mudou na 2.3
+## Novidades da versão 2.4.0
+
+Abra **Todas → Personalizar** durante a partida ou **Personalizar interface** na Central. Comece com **Campo leve** e a barra compacta ou escolha outro tema e outro menu. As ferramentas fora da barra continuam em **Todas**.
+
+- **Monte seu painel.** Arraste os blocos na grade, posicione-os livremente ou agrupe-os em abas. Salve perfis com nome e escolha se cada um também deve guardar o tema.
+- **Ajuste o painel por lugar.** Amplie o mapa quando estiver na Mina da Cachoeira e mantenha outra organização na Mina de Inverno. Abrir um mapa não ativa o sorteio exato.
+- **Encontre e retome uma consulta.** Pesquise pessoas, fichas de presentes e comandos em **Buscar**. Use **Recentes** para reabrir uma ficha. O nome de um favorito abre a ficha. Para interromper um efeito, use **Desligar**.
+- **Acompanhe a próxima tarefa.** A Jornada destaca a próxima atividade disponível. O tema **Foco** oferece a opção de expandir a lista do dia.
+
+[Baixar o ZIP para Windows x64](https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.4.0/Aurora-2.4.0-win-x64.zip) · [SHA-256](https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.4.0/Aurora-2.4.0-win-x64.zip.sha256) · [Guia rápido ilustrado](docs/manual/Guia-Aurora-2.4.pdf) · [Como personalizar](docs/manual/interface.md) · [Cobertura dos testes](docs/validacao-2.4.md)
+
+## Jornada fiel e menus da versão 2.3
 
 Quer ver só as tarefas do detonado? Abra **Jornada → Hoje**, clique em **Fiel ao detonado** no alto da tela e use **Trocar detonado** para escolher o guia. Se ainda não tiver um histórico, escolha o modo ao criar a Jornada. As atividades atrasadas ficam separadas. Para voltar a receber sugestões conforme a fazenda, selecione **Adaptativa**.
 
-Para reduzir os botões, abra **Ajustes → Personalizar**, escolha **Essencial** ou **Detonado** e clique em **Salvar e aplicar**. A aparência pode ser diferente em cada tela. Trocar de perfil visual preserva a Jornada e os favoritos.
+Na 2.4, os modelos **Essencial** e **Detonado** ficam em **Todas → Personalizar → Menus e seções**. Escolha um deles e clique em **Salvar e aplicar**. Trocar de perfil visual preserva a Jornada e os favoritos.
 
-[Guia ilustrado da 2.3](docs/manual/Guia-Aurora-2.3.pdf) · [Personalizar o painel](extras/refarmed-tools/PERSONALIZACAO.md) · [Como os roteiros foram revisados](extras/refarmed-tools/revisao-detonados.md)
+[Guia ilustrado da 2.3](docs/manual/Guia-Aurora-2.3.pdf) · [Menus da 2.3](extras/refarmed-tools/PERSONALIZACAO.md) · [Como os roteiros foram revisados](extras/refarmed-tools/revisao-detonados.md)
 
 ## O que o Aurora faz
 
 | Área | Como funciona |
 |---|---|
-| [Painel e atalhos](docs/manual/primeiros-passos.md) | Nove abas, favoritos, busca e teclado virtual. A janela do jogo mantém o foco durante o uso integrado. |
+| [Painel e atalhos](docs/manual/interface.md) | Barra compacta, menu lateral ou grade de ícones. Use o mouse e o teclado virtual com o jogo em foco. |
 | [Jornada](docs/manual/jornada.md) | Normal, Expert, Master e Ultimate nos modos Adaptativa e Fiel. Tarefas, agenda, revisão de pendências e controle de spoilers. |
 | [Vila e presentes](docs/manual/vila.md) | Local observado ou previsto, alertas de acesso restrito, preferências por pessoa e item e acompanhamento dos corações. |
 | [Fazenda](docs/manual/fazenda.md) | Mapa do terreno externo, animais, rega, colheita, seis estratégias de plantio, edição manual protegida e reservas. |
@@ -71,7 +82,7 @@ Para reduzir os botões, abra **Ajustes → Personalizar**, escolha **Essencial*
 |:---:|:---:|:---:|
 | ![Acompanhamento de aldeões](docs/imagens/aldeoes.png) | ![Mapa informativo da mina](docs/imagens/mina.png) | ![Categorias do painel](docs/imagens/catalogo.png) |
 
-As capturas são de sessões de teste. Clique nas imagens para ampliá-las.
+As capturas de testes mostram versões anteriores. Veja a [interface da 2.4](docs/manual/Guia-Aurora-2.4.pdf) no guia ilustrado.
 </details>
 
 ## Teclas do modo integrado
@@ -85,20 +96,16 @@ As capturas são de sessões de teste. Clique nas imagens para ampliá-las.
 | Ctrl esquerdo + L | Mostrar ou ocultar o acompanhamento |
 | Ctrl esquerdo + Shift + F | Abrir Fazenda |
 
-Altere as combinações em **Ajustes**. Veja também [o painel clássico com pausa](docs/manual/comandos.md#pagina-16).
+Altere as combinações em **Todas → Teclas de atalho**. Veja também [o painel clássico com pausa](docs/manual/comandos.md#pagina-16).
 
 ## Manual ilustrado
 
-<a href="docs/manual/README.md"><img align="right" width="148" src="docs/manual/paginas/p-01.jpg" alt="Capa do manual"></a>
-
-Leia o [manual por capítulo](docs/manual/README.md) ou baixe o [manual da versão 2.3.0 em PDF](https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.3.0/Manual-Aurora-2.3.0.pdf). O [guia da 2.3](docs/manual/Guia-Aurora-2.3.pdf) traz os menus e a Jornada atuais. O [manual anterior de 57 páginas](docs/manual/Manual-Aurora-2.2-RC2.pdf) preserva as telas da 2.2 RC2 para consulta.
+Leia o [manual por capítulo](docs/manual/README.md) ou baixe o [manual completo da 2.4.0 em PDF](https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.4.0/Manual-Aurora-2.4.0.pdf). Para atualizar a partir da 2.3, extraia o pacote em outra pasta e consulte [como recuperar a organização anterior](docs/manual/interface.md#atualização-e-recuperação).
 
 - [Exemplo de uma visita a Karen](docs/manual/jornada.md#pagina-26)
 - [Como desligar o mapa exato](docs/manual/fazenda.md#pagina-36)
 - [Restaurar um cartão](docs/manual/manutencao.md#pagina-38)
 - [Solução de problemas](docs/manual/manutencao.md#pagina-40)
-
-<br clear="right">
 
 ## Engenharia do projeto
 
@@ -114,7 +121,7 @@ Veja [como os módulos se comunicam](docs/arquitetura.md), [o que é testado](do
 
 ## Compatibilidade e colaboração
 
-O alvo da versão **2.3.0** é o **ReFarmed 1.22 PT-BR para Windows x64**, build `ac93bee1`, em modo solo. A Central informa o suporte disponível nos outros perfis. Um executável novo pode exigir revisão de compatibilidade.
+O alvo da versão **2.4.0** é o **ReFarmed 1.22 PT-BR para Windows x64**, build `ac93bee1`, em modo solo. A Central informa o suporte disponível nos outros perfis. Um executável novo pode exigir revisão de compatibilidade.
 
 Para colaborar, [relate um problema](https://github.com/ViniciusGama31/aurora_overlay/issues/new/choose), envie uma correção ou ajude a conferir as rotinas e tabelas do jogo. Consulte o [guia de contribuição](CONTRIBUTING.md), o [código de conduta](CODE_OF_CONDUCT.md) e a [política de segurança](SECURITY.md).
 

@@ -24,7 +24,7 @@ internal sealed partial class IntegratedWindow
     private int square=-1;
     private bool safeNight;
     /// <summary>Preferência local dos avisos de abrigo, independente dos ajustes do jogo.</summary>
-    private static string NoticePath=>Path.Combine(DesktopUi.Storage,"mapa-avisos.txt");
+    private string NoticePath=>Path.Combine(storagePath ?? DesktopUi.Storage,"mapa-avisos.txt");
     private bool notices=true;
     private Button noticeButton=null!;
     /// <summary>Indica se o mapa ampliado ocupa a lateral e deve bloquear a troca automática de aba.</summary>
@@ -38,7 +38,7 @@ internal sealed partial class IntegratedWindow
         line.Visibility=value.Length==0 ? Visibility.Collapsed:Visibility.Visible;
     }
     /// <summary>Envolve os resumos e a ficha de seleção no mesmo cartão visual.</summary>
-    private static Border PanelCard(UIElement child, Brush background) => new()
+    private static Border PanelCard(UIElement child, Brush background) => new AuroraCard()
     {
         Background=background,CornerRadius=new CornerRadius(9),Padding=new Thickness(6,3,6,3),
         Margin=new Thickness(3,2,3,4),Child=child
@@ -56,9 +56,10 @@ internal sealed partial class IntegratedWindow
         if (summaryCard==null) return;
         bool wide=IsDashboard && ActualWidth>=810;
         var brand=(DockPanel)titlePlaque.Child;
-        bool inline=!IsDashboard && ActualWidth>=940;
+        bool inline=!usingBoard && !IsDashboard && ActualWidth>=940;
         // O cartão tem um único pai no WPF. Remova-o da área anterior antes de encaixá-lo na outra.
-        if (IsDashboard)
+        if (usingBoard) { /* O editor já é o proprietário do cartão. */ }
+        else if (IsDashboard)
         {
             if (summaryCard.Parent != root)
             {

@@ -365,19 +365,30 @@ internal sealed partial class GameSession : IDisposable
         return BlockReason(field, running: true);
     }
 
-    /// <summary>Permite encerrar um efeito mesmo quando a sessão deixou de aceitar novas ativações.</summary>
-    internal void ToggleLiveEffect(Effect effect)
+    /// <summary>Confere a linha do tempo de novo no clique, inclusive entre duas atualizações da interface.</summary>
+    internal void RequireCurrent(long expectedRestore)
     {
         ObserveTimeline(Frame);
-        if (Effects.HasFlag(effect))
+        if (JourneyRestores != expectedRestore || JourneyAtTitle)
+            throw new InvalidOperationException("A partida mudou. Confira a ação antes de tentar novamente.");
+    }
+
+    /// <summary>
+    /// O botão solicita um estado final explícito. Interromper a manutenção é uma operação local,
+    /// possível mesmo sem uma leitura nova. A ativação exige a sessão validada no instante do clique.
+    /// </summary>
+    internal void SetLiveEffect(Effect effect, bool enabled, long expectedRestore)
+    {
+        if (enabled) RequireCurrent(expectedRestore);
+        bool valid = !enabled || (!ReadOnly && profile.CanTrackStateLoads && !F7Open && !Recording &&
+            Unavailable() is null && FarmLoaded() && Playable());
+        switch (QuickEffects.Decide(JourneyRestores == expectedRestore, valid, Effects.HasFlag(effect), enabled))
         {
-            Effects &= ~effect;
-            return;
+            case EffectDecision.Start: Effects |= effect; break;
+            case EffectDecision.Stop: Effects &= ~effect; break;
+            case EffectDecision.Invalid:
+                throw new InvalidOperationException("O efeito exige uma partida ativa e validada, fora de gravações.");
         }
-        if (ReadOnly || !profile.CanTrackStateLoads || F7Open || Recording ||
-            Unavailable() is not null || !FarmLoaded() || !Playable())
-            throw new InvalidOperationException("O efeito exige uma partida ativa e validada, fora de gravações.");
-        Effects |= effect;
     }
 
     /// <summary>

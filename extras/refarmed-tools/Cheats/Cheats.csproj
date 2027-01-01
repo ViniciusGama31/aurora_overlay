@@ -11,6 +11,8 @@
     <!-- Os arquivos de fonte e os textos das licenças precisam acompanhar o executável publicado. -->
     <None Update="Fonts/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <ProjectReference Include="../Desktop/Desktop.csproj" />
+    <!-- A suíte WPF monta a janela real com dados sintéticos e callbacks locais. -->
+    <InternalsVisibleTo Include="InterfaceChecks" />
     <!-- Perfis validados acompanham a aplicação mesmo sem acesso à rede. -->
     <EmbeddedResource Include="../compatibility/*.json" LogicalName="RefarmedTools.Compatibility.%(Filename).json" />
   </ItemGroup>

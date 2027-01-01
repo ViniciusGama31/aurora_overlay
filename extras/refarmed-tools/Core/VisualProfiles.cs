@@ -9,7 +9,7 @@ public sealed record VisualItem(string Id, bool Hidden = false, bool Pinned = fa
 /// Catálogo das escolhas de aparência. Os identificadores são estáveis e não vêm de títulos dinâmicos,
 /// como o saldo atual, uma sugestão do assistente ou o nome de um aldeão.
 /// </summary>
-public sealed record VisualLayout(string Name, Dictionary<string, VisualItem[]> Groups)
+public sealed partial record VisualLayout(string Name, Dictionary<string, VisualItem[]> Groups)
 {
     public const string Complete = "Completo";
     public const string Custom = "Personalizado";
@@ -36,7 +36,7 @@ public sealed record VisualLayout(string Name, Dictionary<string, VisualItem[]> 
 
     private static readonly Dictionary<string, string[]> Catalog = new()
     {
-        [Menu] = [..MainTabs, "Hoje", "Agenda", "Progresso", "Roteiro", "Pendências", "Eventos", "Economia", "Animais", "Plantações"],
+        [Menu] = [..MainTabs, "Hoje", "Agenda", "Progresso", "Roteiro", "Pendências", "Eventos", "Economia", "Animais", "Plantações", "Teclas de atalho", "Buscar", "Recentes", "Efeitos ativos", "Favoritos", "Personalizar"],
         [Journey] = ["Hoje", "Agenda", "Pessoas", "Roteiro", "Presentes", "Progresso", "Eventos", "Metas", "Jornadas", "Rotina", "Atrasos", "Economia"],
         [Panels] = ["Status", "Jornada", "Aldeões", "Mapa da fazenda", Tool, "Favoritos"],
         [Home] = ["Data", "Indicadores", "Favoritos", "Acesso rápido", "Catálogo"],
@@ -66,7 +66,7 @@ public sealed record VisualLayout(string Name, Dictionary<string, VisualItem[]> 
     }
 
     /// <summary>Os atalhos manuais não usam esta verificação. Só a abertura contextual consulta o perfil.</summary>
-    public bool AllowsAutomatic(string tab) => Toolbar().Contains(tab);
+    public bool AllowsAutomatic(string tab) => Shows(Menu, tab);
 
     /// <summary>Mantém botões legíveis em DPI misto. A dimensão é a largura lógica do WPF, não pixels físicos.</summary>
     public static int MenuColumns(bool dashboard, double logicalWidth, int count)
@@ -137,7 +137,7 @@ public sealed record VisualLayout(string Name, Dictionary<string, VisualItem[]> 
             clean.AddRange(valid.Groups[section].Where(item => missing.Contains(item.Id)));
             valid.Groups[section] = clean.OrderByDescending(item => item.Pinned).ToArray();
         }
-        return valid with { Name = Name == Custom ? Custom : valid.Name };
+        return this with { Name = Name == Custom ? Custom : valid.Name, Groups = valid.Groups };
     }
 
     /// <summary>Um item fixado fica antes dos itens comuns. A movimentação respeita essa fronteira.</summary>
@@ -163,7 +163,7 @@ public sealed record VisualLayout(string Name, Dictionary<string, VisualItem[]> 
                 (entries[at], entries[next]) = (entries[next], entries[at]);
                 break;
         }
-        return new(Custom, new(Groups) { [section] = entries.OrderByDescending(entry => entry.Pinned).ToArray() });
+        return this with { Name = Custom, Groups = new(Groups) { [section] = entries.OrderByDescending(entry => entry.Pinned).ToArray() } };
     }
 
     public enum Change { Toggle, Pin, Up, Down }
@@ -173,7 +173,7 @@ public sealed record VisualLayout(string Name, Dictionary<string, VisualItem[]> 
 /// O vínculo mantém uma terceira versão do arranjo. Desativá-lo conserva as edições na tela ativa
 /// e recupera a última configuração independente do outro modo, sem sobrescrever preferências do jogo.
 /// </summary>
-public sealed record VisualProfiles(int Version, VisualLayout Integrated, VisualLayout Dashboard, VisualLayout? Shared = null)
+public sealed partial record VisualProfiles(int Version, VisualLayout Integrated, VisualLayout Dashboard, VisualLayout? Shared = null)
 {
     public static VisualProfiles Default() =>
         new(1, VisualLayout.FromPreset(VisualLayout.Complete), VisualLayout.FromPreset(VisualLayout.Complete));

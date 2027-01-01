@@ -21,7 +21,13 @@ internal sealed class ShortcutSettingsWindow : Window
         [Shortcut.FarmOverlay] = "Mostrar ou ocultar plantações externas",
         [Shortcut.Integrated] = "Alternar janela integrada e tela cheia",
         [Shortcut.Journey] = "Jornada",
-        [Shortcut.DisplayMode] = "Alternar Integrado e Dois monitores"
+        [Shortcut.DisplayMode] = "Alternar Integrado e Dois monitores",
+        [Shortcut.Search] = "Busca universal",
+        [Shortcut.Back] = "Voltar",
+        [Shortcut.Favorites] = "Favoritos",
+        [Shortcut.Recent] = "Recentes",
+        [Shortcut.ActiveEffects] = "Efeitos ativos",
+        [Shortcut.ShortcutCenter] = "Teclas de atalho"
     };
     private readonly Dictionary<Shortcut, Button> rows = new();
     private readonly TextBlock status = DesktopUi.Text("");

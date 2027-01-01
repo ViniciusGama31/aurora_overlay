@@ -23,14 +23,22 @@ internal sealed partial class Companion
     /// o detonado, para que o jogador não precise adivinhar que o nome do guia é clicável.</summary>
     private void DrawJourneyMode(StackPanel body, JourneyHistory h)
     {
-        bool wide=dual && integrated is { ActualWidth: >= 650 };
-        var modes=Row(body,wide ? 3 : 2);
-        Link(modes,"Adaptativa",()=>SelectJourney(h,h.Route,false),!h.Faithful)
-            .ToolTip="Incluir sugestões da fazenda e ajustar prazos";
-        Link(modes,"Fiel ao detonado",()=>SelectJourney(h,h.Route,true),h.Faithful)
-            .ToolTip="Seguir apenas o calendário do guia escolhido";
-        Link(wide ? modes : body,"Trocar detonado · "+h.Route,()=>JourneyPage("Preferências"))
-            .ToolTip="Escolher Normal, Expert, Master ou Ultimate";
+        JourneyModeBar(body, dual && integrated is { ActualWidth: >= 650 }, h.Route, h.Faithful,
+            () => SelectJourney(h, h.Route, false), () => SelectJourney(h, h.Route, true),
+            () => JourneyPage("Preferências"));
+    }
+
+    /// <summary>Permite conferir os mesmos controles, em tela estreita ou larga, sem ler uma partida.</summary>
+    internal static void JourneyModeBar(StackPanel body, bool wide, string route, bool faithful,
+        Action adaptive, Action strict, Action change)
+    {
+        var modes = Row(body, wide ? 3 : 2);
+        Link(modes, faithful ? "Adaptativa" : "✓ Adaptativa", adaptive, !faithful)
+            .ToolTip = "Incluir sugestões da fazenda e ajustar prazos";
+        Link(modes, faithful ? "✓ Fiel ao detonado" : "Fiel ao detonado", strict, faithful)
+            .ToolTip = "Seguir apenas o calendário do guia escolhido";
+        Link(wide ? modes : body, "Trocar detonado · " + route, change)
+            .ToolTip = "Escolher Normal, Expert, Master ou Ultimate";
     }
 
     private void SelectRoute(StackPanel body, JourneyHistory h)

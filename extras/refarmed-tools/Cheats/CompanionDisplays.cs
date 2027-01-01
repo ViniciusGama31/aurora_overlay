@@ -130,7 +130,7 @@ internal sealed partial class Companion
         {
             integrated = new IntegratedWindow(OpenIntegratedTab, ToggleIntegrated, LeaveIntegrated)
             {
-                OpenPerson = OpenPerson, SwitchDisplay = ToggleDisplay
+                QuickNavigate = OpenQuick, TogglePin = PinTool, OpenPerson = OpenPerson, SwitchDisplay = ToggleDisplay
             };
             integrated.SourceInitialized += (_, _) =>
                 HwndSource.FromHwnd(integrated.Handle)?.AddHook(DisplayMessage);

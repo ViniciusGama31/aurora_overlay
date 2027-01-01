@@ -1,19 +1,23 @@
 # Manual ilustrado do Aurora
 
-[Projeto](../../README.md) · [PDF original de 57 páginas](Manual-Aurora-2.2-RC2.pdf) · [Catálogo pesquisável](../catalogo.md)
+[Projeto](../../README.md) · [Manual completo da 2.4.0 em PDF](https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.4.0/Manual-Aurora-2.4.0.pdf) · [Guia ilustrado da 2.4](Guia-Aurora-2.4.pdf) · [Catálogo pesquisável](../catalogo.md)
 
-## Comece pela versão 2.3
+## Primeiros passos na 2.4.0
 
-[Baixe o manual completo do Aurora 2.3.0 em PDF](https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.3.0/Manual-Aurora-2.3.0.pdf). O sumário permite acessar o guia novo e os capítulos ilustrados da edição anterior.
+Baixe o [ZIP para Windows x64](https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.4.0/Aurora-2.4.0-win-x64.zip) e extraia tudo em uma pasta separada do jogo. Abra `RefarmedCheats.exe`. Clique em **Personalizar interface** antes de iniciar ou em **Todas → Personalizar** durante a partida.
 
-- [Guia ilustrado do Aurora 2.3](Guia-Aurora-2.3.pdf) — configure os menus, acompanhe um detonado e entenda o fim do calendário.
-- [Personalização](../../extras/refarmed-tools/PERSONALIZACAO.md) — escolha os painéis, copie a aparência e recupere uma aba oculta.
-- [Jornada](jornada.md) — veja como trocar de modo sem perder o histórico da partida.
-- [Revisão dos quatro detonados](../../extras/refarmed-tools/revisao-detonados.md) — consulte a cobertura, as fontes e os critérios das fichas.
+O manual de 68 páginas reúne o sumário interativo, o guia de dez páginas da 2.4 e as 57 páginas de referência da 2.2 RC2.
 
-Os capítulos ilustrados originais preservam a versão 2.2 RC2. As capturas trazem exemplos com dados simulados. Para instalar, use o ZIP para Windows x64 da [versão publicada](https://github.com/ViniciusGama31/aurora_overlay/releases/latest).
+| Quero | Onde consultar |
+| --- | --- |
+| Ajustar o tema, o texto e os menus | [Aparência e navegação](interface.md#personalizar-sem-perder-a-organização) |
+| Mostrar o mapa em uma das minas | [Blocos e regras por local](interface.md#um-mapa-maior-só-na-mina-da-cachoeira) |
+| Retomar uma busca ou configurar atalhos | [Onde clicar](interface.md#onde-clicar) |
+| Encontrar as tarefas do detonado | [Jornada e modos de acompanhamento](jornada.md) |
+| Migrar os perfis da 2.3 | [Atualização e recuperação](interface.md#atualização-e-recuperação) |
+| Ver a origem dos roteiros | [Revisão dos quatro detonados](../../extras/refarmed-tools/revisao-detonados.md) |
 
-<a href="primeiros-passos.md"><img src="paginas/p-01.jpg" alt="Capa do manual do Aurora" width="300"></a>
+Os capítulos abaixo preservam a numeração das imagens da 2.2 RC2. As telas usam dados de exemplo. Para localizar os controles atuais, siga as orientações em texto da 2.4 e o [guia ilustrado](Guia-Aurora-2.4.pdf).
 
 ## Escolha um capítulo
 
@@ -38,6 +42,9 @@ Aprenda a preservar o cartão, conferir a build e diagnosticar problemas.
 **42–57 · [Tabelas de referência](referencia.md)**<br>
 Consulte os limites das fichas, a compatibilidade com o editor, itens e ferramentas.
 
-## Sumário da edição impressa
+## Arquivo das versões anteriores
+
+- **2.3.0** · [Manual completo](https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.3.0/Manual-Aurora-2.3.0.pdf) · [Guia ilustrado](Guia-Aurora-2.3.pdf) · [Personalização](../../extras/refarmed-tools/PERSONALIZACAO.md)
+- **2.2 RC2** · [PDF original de 57 páginas](Manual-Aurora-2.2-RC2.pdf) e sumário reproduzido abaixo.
 
 ![Sumário e numeração das páginas](paginas/p-02.jpg)

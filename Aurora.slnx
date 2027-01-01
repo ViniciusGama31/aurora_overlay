@@ -10,5 +10,6 @@
   </Folder>
   <Folder Name="/Testes/">
     <Project Path="extras/refarmed-tools/Checks/Checks.csproj" />
+    <Project Path="extras/refarmed-tools/InterfaceChecks/InterfaceChecks.csproj" />
   </Folder>
 </Solution>

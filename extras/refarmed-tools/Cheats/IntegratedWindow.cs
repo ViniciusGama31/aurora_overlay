@@ -64,6 +64,7 @@ internal sealed partial class IntegratedWindow : Window
     private readonly DockPanel sideGrid = new() { Background = new SolidColorBrush(Color.FromArgb(204, 53, 30, 16)) };
     private readonly ScrollViewer scroll;
     private readonly Action<string> navigate;
+    private readonly string? storagePath;
     private readonly Action close;
     private HwndSource? source;
     private double aspect = 4d / 3;
@@ -72,8 +73,9 @@ internal sealed partial class IntegratedWindow : Window
     /// Constrói as áreas permanentes de navegação, jogo e cartões com callbacks fornecidos pela janela
     /// principal.
     /// </summary>
-    internal IntegratedWindow(Action<string> navigate, Action expand, Action close)
+    internal IntegratedWindow(Action<string> navigate, Action expand, Action close, string? storagePath = null)
     {
+        this.storagePath = storagePath;
         this.navigate = navigate;
         this.close = close;
         taskDetails.Click += (_, _) => navigate("Recomendação");
@@ -95,7 +97,8 @@ internal sealed partial class IntegratedWindow : Window
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         titlePlaque = Surface("panels/title_plaque.png", new Thickness(20, 8, 20, 8));
         var brand = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
-        brand.Children.Add(Artwork("icons/gameplay/turnip_64.png", 40));
+        brand.Children.Add(statusLandscape);
+        titlePlaque.SizeChanged += (_, _) => FitCompanionCards();
         var wordmark = Label("Aurora", 28, Dark);
         wordmark.Margin = new Thickness(7, 0, 20, 0);
         wordmark.VerticalAlignment = VerticalAlignment.Center;
@@ -145,8 +148,10 @@ internal sealed partial class IntegratedWindow : Window
             args.Handled = true;
         };
         var hudContent = new DockPanel();
-        var previous = Button("‹", () => villagerScroll.ScrollToHorizontalOffset(villagerScroll.HorizontalOffset - 264));
-        var next = Button("›", () => villagerScroll.ScrollToHorizontalOffset(villagerScroll.HorizontalOffset + 264));
+        double CardStep() => villagerCards.Children.Count == 0 ? 0 :
+            ((FrameworkElement)villagerCards.Children[0]).ActualWidth + 4;
+        var previous = Button("‹", () => villagerScroll.ScrollToHorizontalOffset(villagerScroll.HorizontalOffset - CardStep()));
+        var next = Button("›", () => villagerScroll.ScrollToHorizontalOffset(villagerScroll.HorizontalOffset + CardStep()));
         previous.ToolTip = "Aldeões anteriores";
         next.ToolTip = "Próximos aldeões";
         foreach (var arrow in new[] { previous, next })
@@ -171,6 +176,9 @@ internal sealed partial class IntegratedWindow : Window
         villagerHud.Child = hudContent;
         footerContent.Children.Add(villagerHud);
         manageVillagers = Button("Acompanhar aldeões", () => navigate("Aldeões"));
+        System.Windows.Automation.AutomationProperties.SetName(manageVillagers, "Acompanhar aldeões");
+        footerContent.SizeChanged += (_, _) => FitCompanionCards();
+        villagerScroll.SizeChanged += (_, _) => FitCompanionCards();
         Grid.SetColumn(manageVillagers, 1);
         footerContent.Children.Add(manageVillagers);
         footer.Child = footerContent;
@@ -214,6 +222,7 @@ internal sealed partial class IntegratedWindow : Window
         scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         sideGrid.Children.Add(scroll);
         InstallMap();
+        InstallNavigation();
         scroll.PanningMode = PanningMode.VerticalOnly;
         content.Margin = new Thickness(1, 0, 4, 6);
         heading.Margin = new Thickness(6, 2, 3, 4);
@@ -267,7 +276,7 @@ internal sealed partial class IntegratedWindow : Window
         villagerLabels.Clear();
         foreach (var person in people)
         {
-            var card = new Border { Width = 260, Margin = new Thickness(2, 1, 2, 1), Padding = new Thickness(5, 1, 3, 1),
+            var card = new ResidentCard { Width = 260, Margin = new Thickness(2, 1, 2, 1), Padding = new Thickness(5, 1, 3, 1),
                 BorderThickness = new Thickness(1), BorderBrush = Cream, CornerRadius = new CornerRadius(6), Background = Dark };
             var body = new DockPanel();
             var dismiss = Button("×", () => remove(person));
@@ -279,7 +288,7 @@ internal sealed partial class IntegratedWindow : Window
             body.Children.Add(dismiss);
             var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var title = new DockPanel();
-            var name = Label(person.Name, 12);
+            var name = Label(person.Name + " ·", 12);
             name.FontWeight = FontWeights.SemiBold;
             name.Margin = new Thickness(0, 0, 4, 0);
             DockPanel.SetDock(name, Dock.Left);
@@ -290,6 +299,8 @@ internal sealed partial class IntegratedWindow : Window
             location.TextTrimming = TextTrimming.CharacterEllipsis;
             title.Children.Add(location);
             var status = Label("Aguardando dados", 11);
+            status.LineStackingStrategy = name.LineStackingStrategy = location.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+            status.LineHeight = location.LineHeight = name.LineHeight = 17;
             status.Margin = new Thickness(0);
             status.TextWrapping = TextWrapping.NoWrap;
             status.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -304,6 +315,7 @@ internal sealed partial class IntegratedWindow : Window
             villagerLabels.Add(person.Id, (location, status));
         }
         SetVillagerHudVisibility(visible);
+        FitCompanionCards();
         villagerScroll.ScrollToHorizontalOffset(0);
     }
 
@@ -322,19 +334,29 @@ internal sealed partial class IntegratedWindow : Window
         {
             var reading = readings?.GetValueOrDefault(id);
             string location = reading?.Place ?? "Local indisponível";
-            string status = reading is null ? unavailable ?? "Aguardando dados" : $"{reading.Minute / 60:00}:{reading.Minute % 60:00} · " +
-                (reading.Observed && reading.Access == VillagerAccess.Public ? "Na sua área" : reading.AccessLabel) + " · " + (reading.Assigned ? "Jogo" : "Rotina");
+            string access = reading?.Access switch
+            {
+                VillagerAccess.Unreachable => "Sem acesso",
+                VillagerAccess.Public when reading.Observed => "Na sua área",
+                _ => reading?.AccessLabel ?? ""
+            };
+            // Em cartões estreitos, a restrição de acesso e a fonte vêm antes da hora.
+            string status = reading is null ? unavailable ?? "Aguardando dados" :
+                $"{access} · {(reading.Observed ? "Visto" : reading.Assigned ? "Jogo" : "Rotina")} · {reading.Minute / 60:00}:{reading.Minute % 60:00}";
             if (labels.Location.Text != location)
                 labels.Location.Text = location;
             if (labels.Status.Text != status)
                 labels.Status.Text = status;
+            var skin = AuroraSkin.Read(labels.Status);
             labels.Status.Foreground = reading?.Access switch
             {
-                VillagerAccess.Unreachable => Brushes.Salmon,
-                VillagerAccess.Restricted or VillagerAccess.Closed => Brushes.Gold,
-                _ => Cream
+                VillagerAccess.Unreachable => skin?.Warning ?? Brushes.Salmon,
+                VillagerAccess.Restricted or VillagerAccess.Closed => skin?.Warning ?? Brushes.Gold,
+                _ => skin?.Ink ?? Cream
             };
             labels.Location.ToolTip = labels.Status.ToolTip = reading?.Tooltip ?? unavailable;
+            if (labels.Location.TextTrimming != TextTrimming.None)
+                System.Windows.Automation.AutomationProperties.SetHelpText(labels.Location, reading?.Tooltip ?? unavailable ?? "");
         }
     }
     /// <summary>
@@ -343,7 +365,9 @@ internal sealed partial class IntegratedWindow : Window
     internal void SetPage(string value, string? tab = null)
     {
         mapPage.Visibility = Visibility.Collapsed;
-        heading.Text = value;
+        rail.Visibility = Visibility.Collapsed;
+        heading.Text = value == "Mais" ? "Todas as ferramentas" : value;
+        if (usingBoard) boardHost.SelectBlock(VisualLayout.Tool);
         SetStatus("");
         MarkTab(tab ?? value);
         content.Children.Clear();
@@ -353,7 +377,9 @@ internal sealed partial class IntegratedWindow : Window
     /// <summary>Marca o atalho direto ou, se estiver recolhido, a aba de origem.</summary>
     internal void MarkTab(string key, string? fallback = null)
     {
-        bool InMenu(string id) => tabs.TryGetValue(id, out var button) && button.Parent == nav;
+        marked = key;
+        UpdatePin(menu.Groups[VisualLayout.Menu].Any(i => i.Id == key) ? key : fallback ?? key);
+        bool InMenu(string id) => tabs.TryGetValue(id, out var button) && button.Parent != null;
         string current = InMenu(key) ? key : fallback is not null && InMenu(fallback) ? fallback : "Mais";
         foreach (var pair in tabs)
         {
@@ -419,7 +445,7 @@ internal sealed partial class IntegratedWindow : Window
     }
 
     /// <summary>Cria um rótulo com quebra de linha e seleciona a fonte de título ou de corpo pelo tamanho.</summary>
-    internal static TextBlock Label(string value, double size = 14, Brush? color = null) => new()
+    internal static TextBlock Label(string value, double size = 14, Brush? color = null) => new AuroraCaption(size, color)
     {
         Text = value, FontSize = size, Foreground = color ?? Cream, FontFamily = size >= 18 ? DisplayFont : BodyFont,
         Margin = new Thickness(3, 3, 3, 5), TextWrapping = TextWrapping.Wrap
@@ -434,7 +460,7 @@ internal sealed partial class IntegratedWindow : Window
     }
 
     /// <summary>Aplica o estilo compartilhado aos botões comuns e aos botões reutilizados no dashboard.</summary>
-    private static Button CreateButton(string text) => new()
+    private static Button CreateButton(string text) => new AuroraButton()
     {
         Content = text, Focusable = false, FontFamily = BodyFont,
         Cursor = Cursors.Hand, Template = ButtonFace, ContentTemplate = ButtonText, Margin = new Thickness(3),
@@ -489,8 +515,11 @@ internal sealed partial class IntegratedWindow : Window
     /// <summary>Prepara as listas de seleção usadas pelo painel com navegação por clique.</summary>
     internal static ListBox List(IEnumerable<object> values, Action<object> select, double maxHeight = 220)
     {
-        var list = new ListBox { ItemsSource = values, MaxHeight = maxHeight, Focusable = false,
+        var list = new AuroraList { ItemsSource = values, MaxHeight = maxHeight, Focusable = false,
             Background = Cream, Foreground = Dark, BorderBrush = Brushes.BurlyWood, Margin = new Thickness(3) };
+        list.Resources["AuroraHover"] = Brushes.Wheat;
+        list.Resources["AuroraSelect"] = Accent;
+        list.Resources["AuroraSelectedInk"] = Cream;
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         var line = new FrameworkElementFactory(typeof(TextBlock));
         line.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("."));
@@ -510,12 +539,12 @@ internal sealed partial class IntegratedWindow : Window
         style.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(ListBoxItem)) { VisualTree = row }));
         style.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
         var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-        hover.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Wheat));
+        hover.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("AuroraHover")));
         style.Triggers.Add(hover);
         var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
-        selected.Setters.Add(new Setter(Control.BackgroundProperty, Accent));
+        selected.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("AuroraSelect")));
         selected.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
-        selected.Setters.Add(new Setter(Control.ForegroundProperty, Cream));
+        selected.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("AuroraSelectedInk")));
         style.Triggers.Add(selected);
         style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6)));
         // A seleção precisa acontecer no clique, pois os itens não aceitam o foco do teclado.
@@ -535,7 +564,7 @@ internal sealed partial class IntegratedWindow : Window
     }
 
     /// <summary>Exibe uma ilustração decorativa, deixando os cliques para o controle que a contém.</summary>
-    internal static Image Artwork(string file, double size) => new()
+    internal static Image Artwork(string file, double size) => new AuroraIcon()
     {
         Source = Bitmap(file), Width = size, Height = size, Stretch = Stretch.Uniform, IsHitTestVisible = false
     };
@@ -549,10 +578,36 @@ internal sealed partial class IntegratedWindow : Window
     /// <summary>
     /// Superfície em nove partes que preserva o acabamento dos cantos ao redimensionar os painéis.
     /// </summary>
-    private sealed class SlicedSurface(string file) : Border
+    internal sealed class SlicedSurface(string file) : Border
     {
+        private Thickness? originalPadding;
+
+        internal void Apply(AuroraSkin skin)
+        {
+            originalPadding ??= Padding;
+            // Preservar a altura do rodapé. As outras superfícies podem usar margens mais leves.
+            if (!file.EndsWith("title_plaque.png", StringComparison.Ordinal))
+                Padding = skin.Wood && skin.Options.Texture ? originalPadding.Value : new Thickness(9, 7, 9, 7);
+            InvalidateVisual();
+        }
         /// <summary>Usa a imagem inteira como alternativa quando o pacote não contém o recorte central.</summary>
         protected override void OnRender(DrawingContext drawing)
+        {
+            var style = AuroraSkin.Read(this);
+            if (style == null || style.Wood && style.Options.Texture)
+            {
+                DrawWood(drawing);
+                if (style == null) return;
+            }
+            double trim = style.Wood && style.Options.Texture ? Math.Min(Padding.Top, 14) : 1;
+            var area = new Rect(trim, trim, Math.Max(0, ActualWidth - 2 * trim), Math.Max(0, ActualHeight - 2 * trim));
+            if (area.Width <= 0 || area.Height <= 0) return;
+            var rim = style.Options.Border == 0 ? null : new Pen(style.Edge, style.Options.Border);
+            drawing.DrawRoundedRectangle(style.Surface, rim, area, 10, 10);
+
+        }
+
+        private void DrawWood(DrawingContext drawing)
         {
             string folder = Path.ChangeExtension(file, null) + "_9slice/";
             string[] names = ["top_left", "top", "top_right", "left", "center", "right", "bottom_left", "bottom", "bottom_right"];

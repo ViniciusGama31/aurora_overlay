@@ -93,7 +93,7 @@ internal sealed partial class Companion : Window
     internal Companion(string? portPath)
     {
         port = portPath ?? DesktopUi.PortPath();
-        Title = "Aurora 2.3 · ReFarmed";
+        Title = "Aurora 2.4.0 · ReFarmed";
         Width = 568;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;

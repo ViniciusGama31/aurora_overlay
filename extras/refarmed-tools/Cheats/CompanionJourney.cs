@@ -79,6 +79,7 @@ internal sealed partial class Companion
     /// </summary>
     private void DisconnectJourney()
     {
+        ClearQuickNavigation();
         if (journal!=null && snapshot!=null) dirty=true;
         SaveHistory(true);
         // Se a gravação falhou, mantenha a referência para permitir nova tentativa antes de trocar o histórico.
@@ -95,6 +96,7 @@ internal sealed partial class Companion
         plan=new([],[]);
         readingJourney=false;
         journeyScroll.Clear();
+        dailyRows.Clear();
         agendaOffset=backlogPage=0;
         economyPage=0;
         focusKey="";
@@ -115,6 +117,7 @@ internal sealed partial class Companion
         }
         if (journal!=null) DisconnectJourney();
         if (writeError.Length>0) { DrawJourney(); return; }
+        ClearQuickNavigation();
         journal=h;
         journeyGeneration++;
         readingJourney=true;
@@ -321,6 +324,7 @@ internal sealed partial class Companion
     {
         ManualNavigation();
         if (integrated is null) return;
+        RememberJourneyQuery();
         if (integratedTab=="Jornada") journeyScroll[journeyView]=page=="Hoje" && journeyView=="Hoje" ? 0 : integrated.PageOffset;
         integratedTab="Jornada";
         if (journal==null && page is ("Hoje" or "Atrasos" or "Progresso" or "Rotina" or "Metas")) page="Jornadas";
@@ -367,7 +371,7 @@ internal sealed partial class Companion
             double offset=retain ? integrated.PageOffset : journeyView is "Hoje" or "Pessoas" or "Eventos" ? journeyScroll.GetValueOrDefault(journeyView) : 0;
             var pageTitle=journeyView switch
             {
-                "Ficha" => selectedPerson, "Jornadas" => "Perfis", "Atrasos" => "Pendências",
+                "Ficha" => selectedPerson, "Jornadas" => "Históricos", "Atrasos" => "Pendências",
                 _ => journeyView
             };
             var body=PrepareIntegratedPage("Jornada · "+pageTitle);
@@ -441,6 +445,12 @@ internal sealed partial class Companion
             Link(row,name+" · "+JourneyRoutes.Days(name)+" dias",()=>StartJourney(new(){ Route=name,Faithful=creatingFaithful,RouteVersion="2.3.0" }));
     }
 
+    // Só as linhas da última lista podem ser reaproveitadas. O texto inclui a origem da
+    // confirmação e o prazo. Mudanças de destaque, revisão ou conclusão recriam a linha.
+    private readonly record struct RowKey(DailyTask Task, string Text, bool Done, bool Featured);
+    private Dictionary<RowKey, DockPanel> dailyRows = [];
+    private long dailyGeneration = -1;
+
     /// <summary>
     /// Organiza tarefas por situação e separa os cuidados diários da visão completa do roteiro.
     /// </summary>
@@ -450,10 +460,26 @@ internal sealed partial class Companion
         Note(body,$"{DateLabel(h.Date)} · {PanelCatalog.FormatTime((uint)h.Minute,integratedClock24)} · {h.Id[..6]}",13);
         if (journeySummary.Finished) { FinalBalance(body,h); PastPanel(body,h); return; }
         if (h.Date>=JourneyRoutes.Days(h.Route)) Note(body,"Fim do roteiro. O Aurora continua sugerindo metas.");
+        var previousRows = dailyRows;
+        dailyRows = [];
+        if (dailyGeneration != journeyGeneration) previousRows.Clear();
+        dailyGeneration = journeyGeneration;
         var chores=plan.Tasks.Where(t=>t.Routine).ToList();
         bool Dismissed(DailyTask t)=>t.Routine && !h.IsDone(t.Key) && h.Skipped.Contains(t.Key);
         int finished=chores.Count(t=>t.Automatic || h.IsDone(t.Key));
         int skipped=chores.Count(Dismissed);
+        // A tarefa em destaque conserva o mesmo comando de conclusão das demais.
+        // Ela só aparece uma vez e vem antes dos filtros e do resumo da rotina.
+        var first = routine ? null : plan.Tasks.FirstOrDefault(t => !Dismissed(t) && !t.Automatic && !h.IsDone(t.Key) && !t.Later);
+        if (first != null)
+        {
+            TaskRow(first, true);
+            if (Layout.Style.Theme == AuroraStyle.Focus)
+            {
+                Link(body, showFullDay ? "Recolher lista" : "Ver todas as tarefas", () => { showFullDay = !showFullDay; DrawJourney(true); });
+                if (!showFullDay) return;
+            }
+        }
         if (h.Faithful)
         {
             if (routine && chores.Count==0) Note(body,"O detonado não indica tarefas recorrentes para esta data.");
@@ -478,31 +504,54 @@ internal sealed partial class Companion
             if (snapshot.ToWater==null) Note(body,"Volte ao campo para conferir a rega e a colheita.",13);
         }
         // As ações dispensadas continuam acessíveis em Rotina para que o usuário possa reincluí-las.
-        var displayed=routine ? chores : plan.Tasks.Where(t=>!Dismissed(t));
+        var displayed=routine ? chores : plan.Tasks.Where(t=>t.Key != first?.Key && !Dismissed(t));
         foreach (var group in displayed.GroupBy(t=>Dismissed(t) ? "Dispensadas hoje" : t.Automatic || h.IsDone(t.Key) ? "Concluídas" :
             t.Later ? routine ? "Opcionais ou adiadas" : "Aguardar ou revisar" : "Agora").OrderBy(g=>g.Key=="Agora" ? 0 : g.Key=="Concluídas" ? 2 : 1))
         {
             Note(body,group.Key,18);
-            foreach (var t in group)
+            foreach (var t in group) TaskRow(t, false);
+        }
+
+        void TaskRow(DailyTask t, bool featured)
+        {
+            bool done = t.Automatic || h.IsDone(t.Key);
+            string state = t.Automatic ? "Jogo · " : h.Done.GetValueOrDefault(t.Key)?.Review == true ? "Revisar · " :
+                done ? "Manual · " : JourneyFaithful.CheckPart(h,t.Key) ? "Conferir · " : "";
+            string caption = (featured ? "Agora · " : "") + state + (WindowLabel(t.Start,t.End) + " " + t.Title).Trim();
+            var key = new RowKey(t, caption, done, featured);
+            if (!previousRows.Remove(key, out var line) || line.Parent != null || line.IsMouseCaptureWithin)
             {
-                var line=new DockPanel();
-                var check=Button(t.Automatic || h.IsDone(t.Key) ? "✓" : "○",()=>ToggleDaily(h,t));
-                check.Width=38;
-                check.Tag=h.IsDone(t.Key) || t.Automatic;
-                check.IsEnabled=!t.Automatic;
-                check.ToolTip=t.Automatic ? "Confirmado pelo jogo nesta Jornada" : t.Key.Contains("/gift/") ? "Confirmar ou desfazer entrega do presente" : "Marcar ou desfazer manualmente";
+                line = new DockPanel();
+                // Cada novo plano instancia tarefas equivalentes. A ação consulta a instância
+                // exibida agora para manter a verificação de identidade de ToggleDaily.
+                var check = Button(done ? "✓" : "○", () =>
+                {
+                    if (line.Parent == body && line.Tag is DailyTask current) ToggleDaily(h, current);
+                });
+                check.Width = 38;
+                check.Tag = done;
+                check.IsEnabled = !t.Automatic;
+                check.ToolTip = t.Automatic ? "Confirmado pelo jogo nesta Jornada" : t.Key.Contains("/gift/") ?
+                    "Confirmar ou desfazer entrega do presente" : "Marcar ou desfazer manualmente";
                 line.Children.Add(check);
-                string state=t.Automatic ? "Jogo · " : h.Done.GetValueOrDefault(t.Key)?.Review==true ? "Revisar · " : h.IsDone(t.Key) ? "Manual · " :
-                    JourneyFaithful.CheckPart(h,t.Key) ? "Conferir · " : "";
-                Link(line,state+(WindowLabel(t.Start,t.End)+" "+t.Title).Trim(),()=>{taskSource=journeyView; focusKey=t.Key; JourneyPage("Tarefa");});
-                body.Children.Add(line);
+                Link(line, caption, () =>
+                {
+                    if (line.Parent != body || journal != h || line.Tag is not DailyTask current) return;
+                    taskSource = journeyView;
+                    focusKey = current.Key;
+                    JourneyPage("Tarefa");
+                }, featured);
             }
+            line.Tag = t;
+            dailyRows[key] = line;
+            body.Children.Add(line);
         }
         if(routine) Link(body,"Ver todas as tarefas de hoje",()=>JourneyPage("Hoje"));
         else if (h.Faithful) { FaithfulNotes(body,h); PastPanel(body,h); }
         else Link(body,"Ver casamento",()=>JourneyPage("Progresso"));
     }
 
+    private bool showFullDay;
     private string taskSource="Hoje";
     private int backlogPage;
     /// <summary>Expõe prazo original, possibilidade de retomada e opções de revisão de metas atrasadas.</summary>

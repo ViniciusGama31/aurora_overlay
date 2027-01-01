@@ -2,6 +2,27 @@
 
 Os números seguem o formato maior.menor.correção. As versões de desenvolvimento anteriores à publicação no GitHub são identificadas separadamente.
 
+## [2.4.0](https://github.com/ViniciusGama31/aurora_overlay/releases/tag/v2.4.0) · Painel modular por local
+
+### Para quem joga
+
+- Personalize a interface na Central ou em **Todas → Personalizar**. Campo leve e a barra compacta são as opções iniciais. Também estão disponíveis Madeira clássica, Foco, menu lateral e grade de ícones.
+- Ajuste a aparência do painel ou de cada bloco. Posicione as miniaturas na grade ou no modo livre. Use encaixe automático ou agrupe blocos em abas.
+- Salve perfis nomeados com tema opcional. Defina exceções por área do jogo e mantenha organizações independentes ou sincronizadas entre telas.
+- Encontre fichas em **Buscar** e **Recentes**. O nome de um favorito abre os detalhes. **Ligar** e **Desligar** controlam o efeito. Há atalhos distintos para abrir uma ficha ou executar uma ação.
+- Confira a próxima tarefa em **Jornada → Hoje**, veja a origem da localização dos aldeões e consulte os efeitos ativos no painel.
+
+### Correções e testes
+
+- Corrigida a troca do menu lateral para a grade e o retorno à tela anterior após a edição.
+- Ao abrir diretamente em **Personalizar** no segundo monitor, o editor usa o perfil dessa tela.
+- A Jornada reutiliza as linhas inalteradas e confere a tarefa atual ao receber um clique.
+- A suíte WPF verifica combinações de temas, menus e tamanhos. O ensaio de navegação usa dados isolados. Veja a [cobertura e os limites](https://github.com/ViniciusGama31/aurora_overlay/blob/v2.4.0/docs/validacao-2.4.md).
+
+### Atualização
+
+Extraia o ZIP completo em uma pasta nova, separada do port. Ao salvar a interface, o Aurora usa `interface-v2.json` e preserva `visual-profiles.json` para a 2.3. A referência para partidas solo continua sendo o ReFarmed 1.22 PT-BR, build `ac93bee1`. Confira os recursos disponíveis na Central e consulte o [manual da 2.4.0](https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.4.0/Manual-Aurora-2.4.0.pdf).
+
 ## [2.3.0](https://github.com/ViniciusGama31/aurora_overlay/releases/tag/v2.3.0) · Menus personalizáveis e Jornada fiel
 
 ### Para quem joga

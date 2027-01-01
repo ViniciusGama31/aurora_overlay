@@ -18,6 +18,9 @@ internal sealed class MineExactSession(MineExactConnection connection, bool allo
     private bool stopping;
     private uint failedStage;
 
+    /// <summary>A solicitação de ativação ainda aguarda resposta. Não contar a grade como confirmada.</summary>
+    internal bool PendingEnable => pending != 0 && !stopping;
+
     /// <summary>Identifica a instância que pode receber as propostas desta visita.</summary>
     internal int ProcessId => connection.ProcessId;
     /// <summary>O mesmo canal atende às edições ao vivo em cenas sem relação com mineração.</summary>

@@ -4,6 +4,8 @@
 
 Consulte os limites das fichas, a compatibilidade com o editor, itens e ferramentas.
 
+As tabelas reproduzem a referência ilustrada da 2.2 RC2. Na 2.4.0, use **Buscar** para abrir a ficha e conferir a disponibilidade na partida atual. No repositório, use o [catálogo em texto](../catalogo.md) para localizar um comando pelo nome.
+
 - [42 · Catálogo das 265 entradas](#pagina-42)
 - [43 · Jogador, data e recursos](#pagina-43)
 - [44 · Vendas por produto](#pagina-44)

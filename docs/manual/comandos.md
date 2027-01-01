@@ -4,6 +4,10 @@
 
 Edite valores, fixe favoritos, ligue efeitos e consulte o painel clássico.
 
+**Na 2.4.0**, use **Buscar** para encontrar a ficha ou abra **Cheats** e combine categoria, texto e **★ Favoritos**. Em uma ficha, use **★ Favoritar** para guardá-la em **Início** e **‹ Voltar** para voltar à consulta. **Fixar** na barra organiza as ferramentas.
+
+O nome de um favorito abre a ficha. Para alternar um efeito, clique em **Ligar** ou **Desligar**. Em **Todas → Teclas de atalho**, diferencie a tecla para abrir a ficha da tecla que executa o comando com o valor salvo. Consulte [as ações do painel](interface.md#onde-clicar) para localizar os botões atuais. As imagens abaixo são da 2.2 RC2.
+
 - [09 · Início e favoritos](#pagina-9)
 - [10 · Buscar, filtrar e aplicar](#pagina-10)
 - [11 · Teclado e seletores](#pagina-11)

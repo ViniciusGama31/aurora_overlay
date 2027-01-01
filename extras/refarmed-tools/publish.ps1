@@ -78,7 +78,8 @@ finally { Pop-Location }
 foreach ($document in 'README.md','JORNADA.md','revisao-guia.md','revisao-aldeoes.md','revisao-detonados.md','PERSONALIZACAO.md') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $document) -Destination $stage
 }
-Copy-Item -LiteralPath (Join-Path $repository 'docs/manual/Guia-Aurora-2.3.pdf') -Destination $stage
+Copy-Item -LiteralPath (Join-Path $repository 'docs/manual/Guia-Aurora-2.4.pdf') -Destination $stage
+Copy-Item -LiteralPath (Join-Path $repository 'docs/manual/interface.md') -Destination (Join-Path $stage 'Interface.md')
 foreach ($document in 'LICENSE','THIRD_PARTY_NOTICES.md','CHANGELOG.md','licenses') {
     Copy-Item -LiteralPath (Join-Path $repository $document) -Destination $stage -Recurse
 }
@@ -110,12 +111,12 @@ try {
     $entries = @($zip.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
     foreach ($required in 'RefarmedCheats.exe','RefarmedSaveEditor.exe','MineExactLayer/RefarmedMineExact.dll',
         'MineExactLayer/VK_LAYER_REFarmed_MineExact.json','compatibility/ac93bee1.json','jornada.json',
-        'Guia-Aurora-2.3.pdf','PERSONALIZACAO.md','JORNADA.md','revisao-detonados.md',
+        'Guia-Aurora-2.4.pdf','Interface.md','PERSONALIZACAO.md','JORNADA.md','revisao-detonados.md',
         'LICENSE','THIRD_PARTY_NOTICES.md','Fonts/OFL-Nunito.txt','Fonts/OFL-Baloo2.txt',
         'Fonts/AuroraCampo.ttf','Fonts/AuroraTexto.ttf','OverlayAssets/icons/navigation/farm_128.png') {
         if ($entries -notcontains $required) { throw "Falta $required no pacote." }
     }
-    if ($entries -match '(^|/)(HarvestMoonBTN.*\.exe|hmbtn\.ini|ui-settings\.json|visual-profiles\.json|live-shortcuts\.json|display\.json|saves/)|\.(mcd|mcr|sav|state|iso|bin|pdb|sqlite3|log)$') {
+    if ($entries -match '(^|/)(HarvestMoonBTN.*\.exe|hmbtn\.ini|ui-settings\.json|visual-profiles\.json|interface-v[0-9]+\.json.*|live-shortcuts\.json|display\.json|saves/)|\.(mcd|mcr|sav|state|iso|bin|pdb|sqlite3|log)$') {
         throw 'O pacote contém um arquivo alheio à distribuição.'
     }
 }

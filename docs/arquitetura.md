@@ -21,6 +21,14 @@ flowchart LR
     Card -->|Exportar ou substituir| MCD[(Cartão .mcd)]
 ```
 
+## Painel modular da versão 2.4
+
+O [guia da interface](manual/interface.md) descreve os controles. No núcleo, `VisualProfiles` mantém as organizações de cada tela e os modelos salvos. O editor trabalha sobre um rascunho. Ao aplicar, o Aurora valida a revisão lida e grava `interface-v2.json` por substituição, preservando `visual-profiles.json` para a versão 2.3.
+
+`VisualLayout.ResolveBoard` mescla a configuração geral com os ajustes explícitos da área. Por isso uma altura própria da Mina da Cachoeira pode acompanhar uma mudança de posição no painel base. A grade, o modo livre e as abas usam a mesma organização. O WPF traduz o resultado em blocos visuais e mantém o jogo com o foco de entrada.
+
+A busca e o histórico guardam destinos de consulta. Ao voltar a uma ficha, a interface lê o estado atual. Executar um cheat requer uma ação separada. A prévia usa miniaturas e não encaminha cliques aos controles da partida.
+
 ## Onde começar no código
 
 | Área | Entrada e responsabilidade |

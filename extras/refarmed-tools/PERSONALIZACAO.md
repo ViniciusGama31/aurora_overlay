@@ -1,5 +1,7 @@
 # Personalização da interface do Aurora 2.3
 
+> Referência da versão 2.3. Na 2.4.0, abra **Todas → Personalizar**. Consulte `Interface.md` e `Guia-Aurora-2.4.pdf` na pasta extraída ou leia o [guia da interface no repositório](https://github.com/ViniciusGama31/aurora_overlay/blob/v2.4.0/docs/manual/interface.md).
+
 Para começar com poucos botões, abra **Ajustes → Personalizar**, escolha **Essencial** e clique em **Salvar e aplicar**. A barra passa a mostrar **Jornada**, **Cheats** e **Mais**. As outras ferramentas continuam disponíveis em **Mais**.
 
 Se a aba Ajustes estiver guardada, use **Mais → Personalizar**. O editor funciona com o mouse dentro do próprio painel, sem abrir outra janela.

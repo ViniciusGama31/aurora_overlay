@@ -1,16 +1,19 @@
 # Ferramentas para HMBTN ReFarmed
 
-Extraia o pacote em qualquer pasta. Os dois aplicativos são portáteis e usam a instalação existente do HMBTN ReFarmed.
+**Aurora 2.4.0** · Acesse **Todas → Personalizar** no painel ou **Personalizar interface** na Central. Na pasta extraída, consulte `Interface.md` e `Guia-Aurora-2.4.pdf`. O [manual completo em PDF](https://github.com/ViniciusGama31/aurora_overlay/releases/download/v2.4.0/Manual-Aurora-2.4.0.pdf) também está disponível na página da versão.
+
+Extraia o pacote em uma pasta nova, separada do jogo. Os dois aplicativos são portáteis e usam a instalação existente do HMBTN ReFarmed.
 
 **Local de extração no Windows.** Para usar a camada Vulkan do Aurora, prefira um caminho sem acentos, como `C:\Jogos\Aurora`. O Aurora tenta usar o nome curto do Windows. Se precisar, mantém uma cópia verificada da DLL e do manifesto da camada em `%LOCALAPPDATA%\RefarmedTools\vulkan`, desde que esse caminho também não tenha acentos. Em alguns volumes o jogo abre, mas a camada pode ficar indisponível em caminhos com acentos. Se acontecer, mova a pasta completa do Aurora para um caminho sem acentos e inicie o jogo pelo Aurora com Vulkan. A instalação original e os saves podem permanecer onde estão.
 
-## Aurora 2.3.0 · ReFarmed 1.22
+## Aurora 2.4.0 · ReFarmed 1.22
 
-Abra **RefarmedCheats.exe** na pasta extraída. O guia ilustrado **Guia-Aurora-2.3.pdf** acompanha a distribuição para Windows. Use **Personalizar interface** para editar o painel sem iniciar o jogo.
+Abra **RefarmedCheats.exe** na pasta extraída. **Personalizar interface** permite preparar os dois modos de exibição antes de iniciar o jogo.
 
-- **Reduzir os menus** — em **Ajustes → Personalizar**, escolha **Essencial** e **Salvar e aplicar**. Use **Mais** para recuperar uma ferramenta ou restaurar a aparência. Consulte [Personalização](PERSONALIZACAO.md).
+- **Reduzir os menus** — em **Todas → Personalizar → Menus e seções**, escolha **Essencial** e **Salvar e aplicar**. Use **Todas** para recuperar uma ferramenta ou restaurar a aparência.
+- **Organizar a tela** — em **Personalizar**, use **Aparência** para escolher o tema e **Editar painel base** para posicionar ou agrupar blocos. Em **Ajustes por local**, defina exceções para uma área. Guarde suas escolhas em **Perfis de interface**, volte a **Interface** e confirme em **Salvar e aplicar**.
 - **Seguir o detonado** — em **Jornada → Hoje**, clique em **Fiel ao detonado** no alto da tela. Use **Trocar detonado** para escolher o guia. O guia [Jornada](JORNADA.md) explica a troca de roteiro e o [registro editorial](revisao-detonados.md) identifica as fontes e as datas sem instruções.
-- **Preservar o comportamento anterior** — mantenha o visual **Completo** e a Jornada **Adaptativa**. São as escolhas padrão na atualização da 2.2.
+- **Atualizar a partir da 2.3** — o Aurora importa a organização anterior na primeira abertura e usa `interface-v2.json` ao salvar. A versão anterior continua lendo `visual-profiles.json`. O arquivo [PERSONALIZACAO.md](PERSONALIZACAO.md) descreve os menus da 2.3.
 
 Esta versão reconhece a build PT-BR **ac93bee1**. Extraia em uma pasta nova e use **RefarmedCheats.exe**. Na **Central de compatibilidade**, confira a pasta do jogo e os recursos da sua build. O launcher valida de novo ao iniciar. As próximas builds podem exigir outro perfil. Os guias continuam disponíveis quando as funções de leitura ou escrita estiverem bloqueadas.
 
@@ -21,7 +24,7 @@ Esta versão reconhece a build PT-BR **ac93bee1**. Extraia em uma pasta nova e u
 - Um relógio e **Última posição** indicam histórico daquele animal, com a hora da observação. O histórico vale para a mesma sessão e o mesmo dia. Abrigo, colo, montaria e eventos substituem o marcador quando detectados. Fim do dia e mau tempo são avisos de risco. Desative-os no fim da lista. Volte à fazenda para renovar a leitura.
 - As quatro camadas mostram animais, cultivo, objetos e cesta. Clique no canteiro para saber a cultura, o estágio e a tarefa. A grade de 45 × 25 cobre o terreno externo. A estufa fica de fora.
 - **Fazenda → Regar** é uma ação manual que molha canteiros secos em crescimento. Ela exige a sessão Vulkan iniciada pelo Aurora. A aparência do solo pode atualizar ao sair e voltar. **Economia** abre a página da Jornada com saldos e reservas.
-- Em **Cheats**, combine a categoria e o teclado virtual com **★ Fixados**. **Limpar** desfaz os filtros. Clique na linha para abrir a ficha. **Fixar no Início** guarda a ficha. Botões de ação têm destaque verde e o efeito ativo traz também texto ou uma marca de seleção.
+- Em **Cheats**, combine a categoria e o teclado virtual com **★ Favoritos**. **Limpar** desfaz os filtros. Clique na linha para abrir a ficha. **★ Favoritar** guarda a ficha. Consulte os efeitos em andamento em **Efeitos**.
 
 ### Planejamento agrícola
 
@@ -37,9 +40,9 @@ Cruzamos a [lógica do terreno](https://github.com/coalslav/hmbtn-decomp/blob/a2
 
 ### Primeiros passos
 
-Abra **RefarmedCheats.exe** na pasta extraída e carregue a partida usando **Iniciar jogo com o Aurora**. Clique em **Jornada** ou procure a ferramenta em **Mais** e escolha um roteiro ou retome seu histórico. Para ler as etapas sem abrir o jogo, use **Jornada offline** no launcher.
+Abra **RefarmedCheats.exe** na pasta extraída e carregue a partida usando **Iniciar jogo com o Aurora**. Clique em **Jornada** ou procure a ferramenta em **Todas** e escolha um roteiro ou retome seu histórico. Para ler as etapas sem abrir o jogo, use **Jornada offline** no launcher.
 
-Em **Jornada → Hoje**, abra **Rotina** para acompanhar o serviço do dia. Em **Pendências**, confira o que pode ser retomado. Só a Jornada adaptativa transfere metas para a agenda. Use uma Jornada por partida. Confira o código de seis caracteres antes de retomar uma delas.
+Em **Jornada → Hoje**, use **Mais…** para ver as seções recolhidas. Em **Rotina**, acompanhe o serviço do dia. Em **Pendências**, confira o que pode ser retomado. Só a Jornada adaptativa transfere metas para a agenda. Use uma Jornada por partida. Confira o código de seis caracteres antes de retomar uma delas.
 
 Mantenha todas as DLLs e demais arquivos extraídos junto dos executáveis. Consulte [Jornada e recuperação](JORNADA.md) para configurar o assistente, desfazer a previsão de amanhã e voltar à versão anterior. O arquivo de auditoria `jornada.json` contém spoilers.
 
@@ -48,9 +51,9 @@ Mantenha todas as DLLs e demais arquivos extraídos junto dos executáveis. Cons
 1. No Windows, use **Estender** para ter duas áreas de trabalho distintas. Abra **RefarmedCheats.exe** e selecione **Dois monitores** em **Exibição**.
 2. Confira **Jogo em tela cheia** e **Dashboard do Aurora**. Se necessário, escolha primeiro o monitor do jogo e depois o do painel. **Atualizar telas** refaz a detecção. Clique em **Aplicar exibição** ou diretamente em **Iniciar jogo com o Aurora**.
 3. Em uma partida, use o mouse na segunda tela. Os atalhos, o teclado e o controle permanecem no jogo. A seleção de valores e a pesquisa usam os botões e o teclado virtual. O painel respeita a área útil do Windows.
-4. Abra **Jornada** para escolher o histórico. **Detalhes** abre a próxima tarefa e **Concluir** a marca manualmente. Escolha os moradores em **Aldeões**. Fixe suas ações em **Cheats → Fixar no Início**. No rodapé, um clique liga ou desliga um efeito contínuo. Cheats que recebem valores abrem a ficha para você conferir e aplicar.
+4. Abra **Jornada** para escolher o histórico. **Detalhes** abre a próxima tarefa e **Concluir** a marca manualmente. Escolha os moradores em **Aldeões**. Abra um cheat e clique em **★ Favoritar**. Em **Favoritos**, o nome abre a ficha. Use **Ligar** ou **Desligar** para controlar um efeito contínuo.
 5. Ao entrar na fazenda ou em uma mina, o Aurora pode abrir o mapa. Se houver uma edição ou consulta em andamento, use **Ver mapa**. Abrir o mapa não ativa o sorteio exato. Uma ferramenta escolhida manualmente permanece até a mudança de área.
-6. Para alternar durante a partida, abra **Ajustes → Exibição** e aplique o modo ou clique em **Integrado** no topo do dashboard. Configure **Alternar Integrado e Dois monitores** em **Ajustes → Atalhos do painel** ou no launcher. Essa ação começa sem tecla atribuída. A combinação padrão Ctrl esquerdo + Shift + I continua reservada para expandir e recolher o jogo no modo Integrado.
+6. Para alternar durante a partida, abra **Ajustes → Exibição** e aplique o modo ou clique em **Integrado** no topo do dashboard. Configure **Alternar Integrado e Dois monitores** em **Todas → Teclas de atalho → Atalhos do painel** ou no launcher. Essa ação começa sem tecla atribuída. A combinação padrão Ctrl esquerdo + Shift + I continua reservada para expandir e recolher o jogo no modo Integrado.
 
 **Se o painel desaparecer**, coloque o jogo em foco e confirme que está em tela cheia sem bordas na tela escolhida. Ao desconectar a tela do painel, o Aurora preserva a sessão. Volte a conectar a mesma tela ou escolha Integrado no launcher. Durante a ausência, com o jogo em foco, os atalhos de ação continuam disponíveis. Só o último pedido de navegação fica guardado. Se trocar cabos ou adaptadores e o Windows atribuir novos identificadores, selecione as telas novamente.
 
@@ -60,9 +63,9 @@ Mantenha todas as DLLs e demais arquivos extraídos junto dos executáveis. Cons
 
 1. Mantenha as pastas do pacote junto de `RefarmedCheats.exe`. Abra esse executável e selecione a pasta do port.
 2. Para editar valores ao vivo e usar o mapa exato, escolha Vulkan no ReFarmed e clique em **Iniciar jogo com o Aurora** no complemento. **Conectar ao jogo aberto** não carrega a camada Vulkan em uma sessão já iniciada.
-3. Em **Cheats**, filtre por categoria ou use **Teclado de busca**. Abra **Item na mochila 1**, busque por **pizza**, clique no resultado e use **Aplicar agora**. Isso substitui o conteúdo do espaço. Clique em **Fixar no Início** para guardar a ficha. Ao configurar um atalho, o complemento salva o valor escolhido.
-4. Em **Mineração**, aguarde a confirmação de um andar intacto. O botão **Ativar / desligar mapa exato** controla o sorteio da visita. Ao desligar, a grade atual permanece até a saída do andar. A escada para descer fica em amarelo e a posição do jogador em verde.
-5. Em **Aldeões**, escolha quem acompanhar no rodapé. Em **Presentes**, escolha a pesquisa por personagem ou item. Em **Ajustes**, revise as teclas e os valores salvos.
+3. Em **Cheats**, filtre por categoria ou use **Teclado de busca**. Abra **Item na mochila 1**, busque por **pizza**, clique no resultado e use **Aplicar agora**. Isso substitui o conteúdo do espaço. Clique em **★ Favoritar** para guardar a ficha. Ao configurar um atalho, o complemento salva o valor escolhido.
+4. Em **Mineração**, aguarde a confirmação de um andar intacto. Clique em **Ativar mapa exato nesta visita**. Para encerrar, use **Desligar mapa exato**. Ao desligar, a grade atual permanece até a saída do andar. A escada para descer fica em amarelo e a posição do jogador em verde.
+5. Em **Aldeões**, escolha quem acompanhar no rodapé. Em **Presentes**, escolha a pesquisa por personagem ou item. Em **Todas → Teclas de atalho**, revise as teclas e os valores salvos.
 
 O catálogo ao vivo recebeu 71 opções de itens, incluindo 53 pratos de 0xAD a 0xE1, produtos de animais, joias e chá. As opções de geladeira e armário são filtradas por tipo. A lista do editor de saves permanece independente. Referências para os códigos de item incluem [GameShark em português](https://harvestmoonbtn.com.br/codigos-de-gameshark), [identificadores do jogo](https://github.com/coalslav/hmbtn-decomp/blob/main/src/include/items.h) e [tabelas da fazenda](https://github.com/coalslav/hmbtn-decomp/blob/main/src/main/game/farm_tables.c).
 
@@ -95,7 +98,7 @@ O painel clássico usa a pausa do F7. Se ela estiver desligada, ative a opção 
 - Na **mina de inverno**, abra **Mineração**, selecione mystrile, oricalco e/ou adamantita e escolha do primeiro ao último andar afetado. **Ligado** aplica a escolha à visita atual. Trocar de andar mantém o cheat, e voltar à mina exige ligá-lo novamente. **Desligado** restaura as chances originais para as próximas escavações. Os itens já coletados ficam com você.
 - O **HUD da mina** mostra o andar. Na mina de inverno, informa também o estado dos minérios extras. Use **Mostrar HUD nas minas** na janela principal para ocultá-lo. Ao abrir o painel dentro da mina de inverno, há um atalho para a ficha de mineração em **Início**.
 - Na **Mina da Cachoeira** ou na **Mina de Inverno**, use **Ctrl esquerdo + Shift + M** para mostrar ou esconder o minimapa no canto inferior esquerdo. A partida segue rodando e os cliques passam para o jogo. No modo informativo, o mapa mostra sua posição, onde vale tentar, os buracos já cavados e as escadas descobertas. O sorteio acontece no momento da escavação. O mapa acompanha a descida, some ao trocar de janela ou abrir o painel e começa oculto a cada visita. Na Mina de Inverno, a consulta informativa usa somente leitura. O sorteio exato e os minérios extras são opções separadas.
-- Para usar o **mapa exato** no painel integrado, inicie o ReFarmed com **Iniciar jogo com o Aurora** em Vulkan. Em uma partida solo, entre na mina e abra **Mineração**. Antes de cavar, use **Ativar / desligar mapa exato**. Espere a confirmação da grade. Ao desativar, a grade atual permanece até sair do andar ou descer. No próximo andar o jogo volta ao sorteio original.
+- Para usar o **mapa exato** no painel integrado, inicie o ReFarmed com **Iniciar jogo com o Aurora** em Vulkan. Em uma partida solo, entre na mina e abra **Mineração**. Antes de cavar, use **Ativar mapa exato nesta visita**. Espere a confirmação da grade. Ao desativar, a grade atual permanece até sair do andar ou descer. No próximo andar o jogo volta ao sorteio original.
 - Em **Festivais**, aplique o cheat de natação durante a corrida, antes que alguém termine. No sumô, aplique o cheat durante cada rodada que quiser vencer. Feche o painel para que o próprio minijogo registre o resultado.
 
 Se a gravação estiver ligada, o replay pode divergir. O port grava os comandos da partida, mas não as alterações do complemento. Para guardar os efeitos na partida, use o diário do jogo.
@@ -148,11 +151,11 @@ No modo integrado, a interface ocupa a área útil informada pelo Windows para o
 1. Extraia o pacote completo em uma pasta própria, incluindo `OverlayAssets` e `MineExactLayer`.
 2. Configure gráficos, controles e proporção no launcher oficial. Para todos os recursos ao vivo, selecione Vulkan.
 3. Abra `RefarmedCheats.exe`, escolha a pasta do ReFarmed e use o botão para iniciar o jogo com o complemento.
-4. Na central, escolha Cheats, Guia, Presentes, Aldeões, Fazenda, Mineração ou Ajustes. Os controles do painel usam mouse, seletores e teclados virtuais.
+4. No painel, clique em **Todas** para acessar as ferramentas que não aparecem na barra. Os controles do painel usam mouse, seletores e teclados virtuais.
 5. Use **Expandir jogo** ou `Ctrl esquerdo + Shift + I` para alternar entre a janela integrada e o jogo expandido. Os atalhos de efeitos e valores salvos continuam disponíveis com o jogo em foco.
-6. Para configurar um atalho direto, abra o cheat, defina seu valor e escolha a combinação na própria ficha. Em Ajustes, revise as combinações e altere os atalhos gerais.
+6. Para configurar um atalho direto, abra o cheat, defina seu valor e escolha a combinação na própria ficha. Em **Todas → Teclas de atalho**, revise as combinações e altere os atalhos gerais.
 
-Na aba **Cheats**, clique diretamente em um resultado para abrir sua ficha de edição. **Voltar ao catálogo** mantém a busca anterior. Use **Fixar no Início** para incluir o cheat em seus favoritos, com acesso à mesma ficha a partir da aba Início.
+Na aba **Cheats**, clique diretamente em um resultado para abrir sua ficha de edição. **‹ Voltar** mantém a busca anterior. Use **★ Favoritar** para incluir o cheat em seus favoritos, com acesso à mesma ficha a partir da aba Início.
 
 Use **Todas as categorias ▾** para filtrar o catálogo por categoria. O filtro pode ser combinado com a busca por texto e é mantido ao voltar de uma ficha. O seletor de horário usa horas e minutos, com AM/PM ou formato de 24 horas conforme a configuração do jogo.
 

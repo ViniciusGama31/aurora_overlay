@@ -1,4 +1,4 @@
-# Aurora 2.3 · Jornada
+# Aurora 2.4 · Jornada
 
 A Jornada acompanha partidas solo no Windows x64, no painel integrado ou em dois monitores. A leitura ao vivo inclui o ReFarmed 1.22 **ac93bee1** e os perfis anteriores **546c8427** e **eddc19d6**. Consulte as funções disponíveis no launcher do Aurora. A leitura da Jornada, os comandos de presentes e os mapas exatos têm validações separadas. A consulta aos roteiros funciona sem o port e sem conexão.
 
@@ -6,9 +6,9 @@ A Jornada acompanha partidas solo no Windows x64, no painel integrado ou em dois
 
 1. Extraia o ZIP em uma pasta nova, separada do jogo. Preserve as pastas Fonts, OverlayAssets, MineExactLayer e compatibility ao lado dos dois executáveis.
 2. Abra **RefarmedCheats.exe**, confira a pasta do port e escolha **Iniciar jogo com o Aurora**. Use Vulkan se quiser incluir presentes por cheat. A opção **Conectar ao jogo aberto** permite consultar os dados quando houver um perfil compatível. Ela não inicia o canal de escrita.
-3. Carregue a partida e entre em **Jornada**. Se a aba estiver recolhida, use **Mais**. Na primeira vez, escolha **Adaptativa** ou **Fiel ao detonado** em **Criar nova Jornada** e selecione um dos quatro guias. Em um diário já acompanhado, clique em **Retomar** e confira o código de seis caracteres.
+3. Carregue a partida e entre em **Jornada**. Se a aba estiver recolhida, use **Todas**. Na primeira vez, escolha **Adaptativa** ou **Fiel ao detonado** em **Criar nova Jornada** e selecione um dos quatro guias. Em um diário já acompanhado, clique em **Retomar** e confira o código de seis caracteres.
 4. Em **Hoje**, clique no título para ler a instrução e no círculo para marcar ou desfazer uma tarefa manual. Quando a recomendação estiver no cabeçalho, clique nela para abrir a ficha em destaque. Uma tarefa marcada como **Jogo** depende de evidência da partida.
-5. No topo de **Hoje**, clique em **Adaptativa** ou **Fiel ao detonado**. O botão **Trocar detonado** abre os quatro guias. Outra opção é abrir **Jornada → Perfis → Modo e detonado**. Nas seções recolhidas da Jornada, procure **Mais…**.
+5. No topo de **Hoje**, clique em **Adaptativa** ou **Fiel ao detonado**. O botão **Trocar detonado** abre os quatro guias. Outra opção é abrir **Jornada → Históricos → Modo e detonado**. Nas seções recolhidas da Jornada, procure **Mais…**.
 
 ## O que aparece em Hoje
 
@@ -30,7 +30,7 @@ Históricos que vieram da versão 2.2 continuam na **Adaptativa**. **Fiel ao det
 
 ### Jogar com menos elementos na tela
 
-Em **Ajustes → Personalizar**, escolha o perfil visual **Detonado** e clique em **Salvar e aplicar**. Ele põe **Hoje**, **Agenda**, **Progresso**, **Roteiro** e **Pendências** no menu principal. O perfil organiza a tela. A escolha de **Fiel ao detonado** continua no botão de modo da Jornada.
+Em **Todas → Personalizar → Menus e seções**, escolha **Detonado** e clique em **Salvar e aplicar**. Ele põe **Hoje**, **Agenda**, **Progresso**, **Roteiro** e **Pendências** no menu principal. O perfil organiza a tela. A escolha de **Fiel ao detonado** continua no botão de modo da Jornada.
 
 O integrado e o painel do segundo monitor podem ter organizações diferentes. **Copiar do…** importa uma organização uma só vez. **Sincronizar telas** usa a configuração visual atual nos dois modos. Nenhuma dessas opções troca a partida ou o detonado. Para configurar uma tecla, abra **Ajustes → Atalhos do painel → Jornada**.
 
@@ -133,4 +133,4 @@ A matriz do catálogo local cobre 690 datas nos quatro níveis. Uma data pode te
 
 ## Alterações desta versão
 
-O Aurora 2.3 acrescenta a Jornada fiel, o seletor de modo e detonado, o balanço final e a personalização dos menus. A confirmação automática depende das informações disponíveis na partida. A validação do calendário local não confirma todas as cenas, datas de loja ou combinações de opções do ReFarmed. Use uma cópia do cartão ao testar comandos do jogo.
+No Aurora 2.4, a tarefa atual fica destacada em Hoje. O tema Foco permite expandir ou recolher a lista. A organização do painel é separada do histórico da partida. A confirmação automática depende das informações disponíveis na partida. A validação do calendário local não confirma todas as cenas, datas de loja ou combinações de opções do ReFarmed. Use uma cópia do cartão ao testar comandos do jogo.

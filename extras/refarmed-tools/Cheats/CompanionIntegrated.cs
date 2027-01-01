@@ -25,7 +25,7 @@ internal sealed partial class Companion
     private string integratedTab = "Início";
     private long nextIntegratedRefresh;
     // Uma resposta só pertence a este envio quando a ponte, a sessão e a revisão ainda coincidem.
-    private (MineExactSession Session, GameSession Game, uint Revision, Action? Confirm, string Label)? pendingLive;
+    private (MineExactSession Session, GameSession Game, long Restore, uint Revision, Action? Confirm, string Label)? pendingLive;
     private readonly List<LiveBinding> liveBindings = new();
     private Dictionary<Native.Shortcut, Native.KeyChord> combinedBindings = new();
     private readonly Dictionary<Native.Shortcut, LiveBinding> bindingActions = new();
@@ -241,6 +241,7 @@ internal sealed partial class Companion
             return;
         nextIntegratedRefresh = Environment.TickCount64 + 200;
         RunIntegrated(RefreshIntegratedData);
+        RunIntegrated(UpdateDashboardContext);
     }
 
     /// <summary>Aguarda o modo janela antes de encaixar o jogo no espaço central do painel integrado.</summary>
@@ -515,7 +516,14 @@ internal sealed partial class Companion
         // aguarde a tela do painel ou retorne ao modo integrado.
         if (bindingActions.TryGetValue(shortcut, out var binding))
         {
-            ExecuteBinding(binding);
+            if (binding.Entry.StartsWith("open:", StringComparison.Ordinal))
+            {
+                string destination = "cheat:" + binding.Entry[5..];
+                if (dual && integrated?.IsVisible != true) pendingNavigation = destination;
+                else if (expanded) { pendingNavigation = destination; ToggleIntegrated(); }
+                else OpenDestination(destination);
+            }
+            else ExecuteBinding(binding);
             return true;
         }
         if (shortcut == Native.Shortcut.VillagerCard)
@@ -530,6 +538,9 @@ internal sealed partial class Companion
         }
         string tab = shortcut switch
         {
+            Native.Shortcut.Search => "Buscar", Native.Shortcut.Back => "Voltar",
+            Native.Shortcut.Recent => "Recentes", Native.Shortcut.Favorites => "Favoritos",
+            Native.Shortcut.ActiveEffects => "Efeitos ativos", Native.Shortcut.ShortcutCenter => "Teclas de atalho",
             Native.Shortcut.Journey => "Jornada",
             Native.Shortcut.Cheats => "Cheats", Native.Shortcut.Presents => "Presentes",
             Native.Shortcut.Strategies => "Guia", Native.Shortcut.VillagerSearch => "Aldeões",
@@ -596,7 +607,7 @@ internal sealed partial class Companion
         if (ExactFor(target) is not { LiveReady: true } bridge)
             throw new InvalidOperationException("Inicie o jogo pelo complemento com Vulkan e perfil validado para escritas ao vivo.");
         uint revision = bridge.SendLive(batch);
-        pendingLive = (bridge, target, revision, confirm, label);
+        pendingLive = (bridge, target, target.JourneyRestores, revision, confirm, label);
         integrated?.SetStatus("Aguardando confirmação do jogo…");
     }
 
@@ -608,7 +619,8 @@ internal sealed partial class Companion
     {
         if (pendingLive is not { } pending)
             return;
-        if (!pending.Game.Alive || game != pending.Game)
+        if (!pending.Game.Alive || game != pending.Game || pending.Game.JourneyRestores != pending.Restore ||
+            pending.Game.JourneyAtTitle || ExactFor(pending.Game) != pending.Session)
         {
             pendingLive = null;
             return;
@@ -647,7 +659,10 @@ internal sealed partial class Companion
         var target = IntegratedGameSession() ?? throw new InvalidOperationException("Build sem perfil validado.");
         if (entry.Effect != CheatEffect.None)
         {
-            target.ToggleLiveEffect(entry.Effect);
+            // Somente uma tecla de execução explícita alterna o estado. Os botões visuais
+            // enviam um estado final por SetLiveEffect, inclusive na lista de favoritos.
+            target.SetLiveEffect(entry.Effect, !target.Effects.HasFlag(entry.Effect), target.JourneyRestores);
+            nextIntegratedRefresh = 0;
             integrated?.SetStatus(target.Effects.HasFlag(entry.Effect) ? $"{entry.Name}: ligado" : $"{entry.Name}: desligado");
             return;
         }
@@ -700,6 +715,7 @@ internal sealed partial class Companion
         var target = IntegratedGameSession() ?? throw new InvalidOperationException("Build sem perfil validado.");
         var exact = ExactFor(target) ?? throw new InvalidOperationException("Inicie o jogo pelo complemento para habilitar o mapa exato.");
         var state = exact.ReadUi(target);
+        if (state.Stopping) return;
         if (state.Active)
             exact.Disable();
         else

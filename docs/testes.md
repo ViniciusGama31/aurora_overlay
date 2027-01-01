@@ -11,7 +11,16 @@ dotnet build Aurora.slnx -c Release
 dotnet run --project extras/refarmed-tools/Checks/Checks.csproj -c Release --no-build
 ```
 
-O segundo comando executa a suíte de console. Uma falha encerra o processo com erro. O fluxo [ci.yml](../.github/workflows/ci.yml) também compila a camada nativa e executa a publicação. Nenhum teste de CI necessita do jogo ou de um cartão real.
+Para verificar a interface modular da versão 2.4, acrescente os comandos abaixo na mesma sessão.
+
+```powershell
+dotnet run --project extras/refarmed-tools/InterfaceChecks -c Release --no-build
+pwsh -NoProfile -File extras/refarmed-tools/InterfaceChecks/Navigation/run.ps1
+```
+
+A matriz WPF combina três temas, três menus e quatro tamanhos de área útil. O roteiro de navegação usa uma cópia isolada e verifica, entre outros casos, o retorno da busca, o cancelamento do editor e a ausência de comandos de jogo durante consultas. Esses testes não medem o movimento com controle físico. Consulte o [escopo da validação da versão 2.4](validacao-2.4.md) para conferir a cobertura e as limitações.
+
+O segundo comando da primeira etapa executa a suíte de console. Uma falha encerra o processo com erro. O fluxo [ci.yml](../.github/workflows/ci.yml) também compila a camada nativa e executa a publicação. Nenhum teste de CI necessita do jogo ou de um cartão real.
 
 | Área | Cobertura automatizada da versão 2.3.0 | O que continua dependendo do jogo |
 |---|---|---|

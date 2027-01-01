@@ -1,4 +1,4 @@
-# Jornada · Aurora 2.3
+# Jornada · Aurora 2.4.0
 
 [Vida na vila](vila.md) · [Índice](README.md) · [Fazenda e minas](fazenda.md)
 
@@ -9,13 +9,13 @@
 | Ver só o que o detonado recomenda | **Jornada → Hoje → Fiel ao detonado** |
 | Voltar à lista com sugestões do Aurora | **Hoje → Adaptativa** |
 | Trocar de guia na mesma partida | **Jornada → Hoje → Trocar detonado** |
-| Ler outro guia sem mudar a partida | **Jornada → Roteiro** |
+| Ler outro guia sem mudar a partida | **Jornada → Mais… → Roteiro** |
 | Consultar sem abrir o jogo | **Launcher do Aurora → Jornada offline** |
-| Deixar só os atalhos de roteiro à vista | **Ajustes → Personalizar → Detonado → Salvar e aplicar** |
+| Deixar só os atalhos de roteiro à vista | **Todas → Personalizar → Menus e seções → Detonado → Salvar e aplicar** |
 
-Se você ainda não criou um histórico, comece por [Seu histórico de Jornada](#pagina-20). Procure as abas recolhidas em **Mais** e as seções internas da Jornada em **Mais…**. O perfil visual **Detonado** só organiza a interface. Você escolhe o modo de acompanhamento dentro da Jornada.
+Se você ainda não criou um histórico, comece por [Seu histórico de Jornada](#pagina-20). Procure as abas recolhidas em **Todas** e as seções internas da Jornada em **Mais…**. O perfil visual **Detonado** só organiza a interface. Você escolhe o modo de acompanhamento dentro da Jornada.
 
-As instruções em texto descrevem a versão 2.3. As imagens numeradas abaixo vieram do manual anterior e podem mostrar menus em posições diferentes. Consulte também o [guia que acompanha o aplicativo](../../extras/refarmed-tools/JORNADA.md) e os [critérios de revisão dos detonados](../../extras/refarmed-tools/revisao-detonados.md).
+Na 2.4, a primeira tarefa disponível aparece antes dos filtros. Se o tema **Foco** estiver ativo, use **Ver todas as tarefas** para expandir a lista do dia. As imagens numeradas abaixo vieram do manual anterior e podem mostrar menus em posições diferentes. Consulte também o [guia que acompanha o aplicativo](../../extras/refarmed-tools/JORNADA.md) e os [critérios de revisão dos detonados](../../extras/refarmed-tools/revisao-detonados.md).
 
 ## Neste capítulo
 
@@ -215,7 +215,7 @@ Abra **Fazenda → Economia** ou **Jornada → Economia**. O saldo atual, o tota
 
 ## 30 · Opções do ReFarmed 1.22
 
-As opções do port podem alterar ritmo do relógio, preços e ganhos. O modo fiel mantém as referências do guia. Consulte as condições reais no jogo e use a Adaptativa se preferir recomendações ajustadas à partida. Para ver menos informações ou organizar cada monitor, use **Ajustes → Personalizar**.
+As opções do port podem alterar ritmo do relógio, preços e ganhos. O modo fiel mantém as referências do guia. Consulte as condições reais no jogo e use a Adaptativa se preferir recomendações ajustadas à partida. Para ver menos informações ou organizar cada monitor, use **Todas → Personalizar**.
 
 <details>
 <summary>Ver página 30 do manual anterior</summary>

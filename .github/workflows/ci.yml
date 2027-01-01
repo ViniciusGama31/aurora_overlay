@@ -29,6 +29,12 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Compilar solução
         run: dotnet build Aurora.slnx -c Release
+      - name: Conferir temas, menus e navegação em WPF
+        shell: pwsh
+        run: |
+          dotnet run --project extras/refarmed-tools/InterfaceChecks -c Release --no-build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./extras/refarmed-tools/InterfaceChecks/Navigation/run.ps1
       - name: Instalar compilador e cabeçalhos Vulkan
         id: msys
         uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0

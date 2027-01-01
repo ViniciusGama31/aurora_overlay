@@ -4,6 +4,10 @@
 
 Localize animais, simule o plantio e compare os dois modos de mineração.
 
+**Na 2.4.0**, selecione **Todas → Ampliar mapa da fazenda** para consultar o mapa. Você pode [ajustar os blocos para cada mina](interface.md#um-mapa-maior-só-na-mina-da-cachoeira).
+
+Para usar o mapa exato numa partida solo compatível, inicie o port pelo Aurora em Vulkan. Entre na mina, abra **Mineração** e, antes de cavar, clique em **Ativar mapa exato nesta visita**. Espere a confirmação. Se clicar em **Desligar mapa exato** com a grade ativa, o andar atual conserva os achados. O próximo usa o sorteio normal. As imagens abaixo são da 2.2 RC2.
+
 - [31 · Mapa da fazenda e dos animais](#pagina-31)
 - [32 · Rega, colheita e alertas](#pagina-32)
 - [33 · Comparar os seis planos](#pagina-33)

@@ -32,6 +32,8 @@ internal sealed partial class IntegratedWindow
     private readonly TextBlock favoritesHeading = Label("Favoritos", 20);
     private readonly Button completeTask = CreateButton("Concluir");
     private readonly Button suggestion = CreateButton("");
+    private readonly StackPanel dashboardBrand = new() { Orientation = Orientation.Horizontal };
+    private readonly FrameworkElement journeyBrand = Badge("navigation/strategies", "Jornada", 19);
     private Action? completeAction;
     private (long Generation, string? Key) completeOccurrence;
     private Action? suggestionAction;
@@ -107,9 +109,16 @@ internal sealed partial class IntegratedWindow
         var header = Surface("panels/side_panel.png", new Thickness(20, 15, 20, 15));
         var status = new DockPanel();
         AutomationProperties.SetName(status, "Status");
-        status.Children.Add(Badge("gameplay/turnip", "Aurora", 25));
+        dashboardBrand.Children.Add(new AuroraLandscape { Width = 158, Height = 48 });
+        dashboardBrand.Children.Add(Badge("gameplay/turnip", "Aurora", 25));
+        status.Children.Add(dashboardBrand);
+        dashboardHeader.SizeChanged += (_, _) => FitCompanionCards();
+        favoritesScroll.SizeChanged += (_, _) => FitCompanionCards();
+        agenda.SizeChanged += (_, _) => FitCompanionCards();
         var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        controls.Children.Add(Button("Integrado", () => SwitchDisplay?.Invoke()));
+        var mode = Button("Integrado", () => SwitchDisplay?.Invoke());
+        controls.Children.Add(mode);
+        dashboardHeader.IsVisibleChanged += (_, _) => mode.Content = IsDashboard ? "Integrado" : "Duas telas";
         controls.Children.Add(Button("Fechar", close));
         DockPanel.SetDock(controls, Dock.Right);
         status.Children.Add(controls);
@@ -122,7 +131,7 @@ internal sealed partial class IntegratedWindow
 
         Grid.SetColumnSpan(agenda, 2);
         AutomationProperties.SetName(agenda, "Jornada");
-        agenda.Children.Add(Badge("navigation/strategies", "Jornada", 19));
+        agenda.Children.Add(journeyBrand);
         var actions = dashboardActions;
         actions.Children.Add(taskDetails);
         // O botão persiste durante a sessão. Consulte a ação atual no clique, sem capturar a primeira tarefa.
@@ -144,7 +153,9 @@ internal sealed partial class IntegratedWindow
         villagersEmpty.Padding = new Thickness(8, 4, 8, 4);
         AutomationProperties.SetName(footerContent, "Aldeões acompanhados");
         footerContent.Children.Add(villagersEmpty);
+        suggestion.Visibility = Visibility.Collapsed;
         suggestion.Click += (_, _) => suggestionAction?.Invoke();
+        suggestion.Visibility = suggestionAction == null ? Visibility.Collapsed : Visibility.Visible;
         suggestion.HorizontalAlignment = HorizontalAlignment.Right;
         suggestion.VerticalAlignment = VerticalAlignment.Center;
         suggestion.MaxWidth = 240;
@@ -179,19 +190,15 @@ internal sealed partial class IntegratedWindow
         // A altura e a largura têm efeitos distintos. Uma tela larga e baixa pode mostrar
         // as nove abas lado a lado e ainda precisar de faixas compactas.
         bool compact = IsDashboard && (ActualHeight < 960 || ActualWidth < 810);
-        bool wide = IsDashboard && ActualWidth >= 860;
         root.Margin = new Thickness(compact ? 6 : 13);
-        nav.Columns = VisualLayout.MenuColumns(IsDashboard, ActualWidth, nav.Children.Count);
-        foreach (var button in tabs.Values)
-            if (button.Content is StackPanel tab)
-                tab.Orientation = wide ? Orientation.Vertical : Orientation.Horizontal;
-        heading.FontSize = compact ? 20 : 26;
+        FitNavigation();
+        ResizeCaption(heading, compact ? 20 : 26);
         footerContent.Height = IsDashboard && !compact ? 50 : 40;
-        dashboardStats.FontSize = compact ? 14 : 16;
+        ResizeCaption(dashboardStats, compact ? 14 : 16);
         dashboardStats.MaxHeight = compact ? 42 : 50;
-        journeyTask.FontSize = compact ? 15 : 17;
-        journeyProgress.FontSize = compact ? 13 : 14;
-        favorites.Columns = Math.Clamp((int)(ActualWidth / 212), 2, 6);
+        ResizeCaption(journeyTask, compact ? 15 : 17);
+        ResizeCaption(journeyProgress, compact ? 13 : 14);
+        FitCompanionCards();
         favoritesScroll.MaxHeight = compact ? 86 : 120;
     }
 
@@ -247,46 +254,17 @@ internal sealed partial class IntegratedWindow
             suggestion.Content = text;
         }
         suggestionAction = string.IsNullOrWhiteSpace(text) ? null : accept;
-        suggestion.Visibility = IsDashboard && suggestionAction != null ? Visibility.Visible : Visibility.Collapsed;
+        suggestion.Visibility = suggestionAction != null ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>Atualiza os botões de ação rápida sem trocar a aba principal.</summary>
-    internal void DashboardFavorites(IReadOnlyList<(string Text, bool Active, bool Enabled, Action Click)> items)
+    /// <summary>Recebe os mesmos componentes do Início, com o comando separado da consulta.</summary>
+    internal void DashboardFavorites(IReadOnlyList<FrameworkElement> items)
     {
-        // Reaproveite os botões entre leituras para preservar um clique em andamento.
-        if (favorites.Children.Count != items.Count)
-        {
-            foreach (Button previous in favorites.Children)
-            {
-                previous.CommandParameter = null;
-                if (previous.IsMouseCaptured)
-                    previous.ReleaseMouseCapture();
-            }
-            favorites.Children.Clear();
-            for (int i = 0; i < items.Count; i++)
-            {
-                var button = CreateButton("");
-                button.Click += (_, _) => (button.CommandParameter as Action)?.Invoke();
-                favorites.Children.Add(button);
-            }
-            favoritesHeading.Text = items.Count == 0 ? "Favoritos" : $"Favoritos · {items.Count}";
-            favoritesEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
-        for (int i = 0; i < items.Count; i++)
-        {
-            var item = items[i];
-            var button = (Button)favorites.Children[i];
-            if (!Equals(button.ToolTip, item.Text) || !Equals(button.Tag, item.Active))
-            {
-                if (button.IsMouseCaptured)
-                    button.ReleaseMouseCapture();
-                button.Content = item.Active ? "✓ " + item.Text : item.Text;
-                button.ToolTip = item.Text;
-                button.Tag = item.Active;
-            }
-            button.IsEnabled = item.Enabled;
-            // O único evento registrado acima consulta este campo. Limpe a ação ao desabilitar o favorito.
-            button.CommandParameter = item.Enabled ? item.Click : null;
-        }
+        foreach (var button in favorites.Children.OfType<FrameworkElement>())
+            if (button.IsMouseCaptureWithin) System.Windows.Input.Mouse.Capture(null);
+        favorites.Children.Clear();
+        foreach (var item in items) favorites.Children.Add(item);
+        favoritesHeading.Text = items.Count == 0 ? "Favoritos" : $"Favoritos · {items.Count}";
+        favoritesEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }

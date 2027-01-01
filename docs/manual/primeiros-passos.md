@@ -4,6 +4,10 @@
 
 Escolha o modo de conexão, configure uma ou duas telas e conheça os atalhos.
 
+**Na 2.4.0**, extraia o ZIP numa pasta separada do jogo e execute `RefarmedCheats.exe`. Para usar os comandos ao vivo e os mapas exatos, escolha Vulkan no launcher do port e abra o jogo em **Iniciar jogo com o Aurora**. A opção **Conectar ao jogo aberto** oferece os recursos compatíveis com a sessão em andamento.
+
+Para mudar o painel antes de iniciar, clique em **Personalizar interface**. Durante a partida, use **Todas → Personalizar**. Os atalhos ficam em **Todas → Teclas de atalho**. O [guia da interface](interface.md) mostra a navegação atual. As páginas ilustradas abaixo preservam a interface da 2.2 RC2.
+
 - [03 · Instalar e começar](#pagina-3)
 - [04 · O launcher do Aurora](#pagina-4)
 - [05 · Uma tela, dois tamanhos](#pagina-5)
